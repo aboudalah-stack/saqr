@@ -1,5 +1,6 @@
-Animated emoji in this folder (j0-j14, n0-n29, v0-v17) are Noto Animated Emoji by Google,
+Animated emoji in this folder (j0-j14, n0-n29, v0-v17, g12-g29) are Noto Animated Emoji by Google,
 licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
 https://creativecommons.org/licenses/by/4.0/
 Source: https://googlefonts.github.io/noto-emoji-animation/
-Resized and re-encoded for the game.
+Resized and re-encoded for the game (112x112, every other frame).
+g12-g29 ("حركات"): 1f92f 1f624 1f975 1fae1 1f608 1f480 1f440 1f4aa 1f44b 1f4af 1f4b8 1f4a5 1f5e3 26bd 1f4e3 1f3b6 1f483 1f3b8
