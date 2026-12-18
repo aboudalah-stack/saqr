@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PoolVip.Core;
+using PoolVip.Core.Online;
 
 // Small self-contained test runner (no NuGet packages needed): dotnet run --project Tools/CoreTests
 public static class Program
@@ -25,6 +26,10 @@ public static class Program
         Run("Rules: legal 8 ball wins", RuleWinOnEight);
         Run("Aim prediction finds the object ball", AimPrediction);
         Run("AI plays a full frame without errors", AiFrame);
+        Run("Online: JSON round trip", JsonRoundTrip);
+        Run("Online: server view parses", ServerViewParse);
+        Run("Online: table coordinates and shot body", SaqrMapping);
+        Run("Online: Arabic shaping and order", ArabicShaping);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -265,4 +270,79 @@ public static class Program
         Console.WriteLine($"      AI frame: {shots} shots, winner {m.Winner}, {sw.ElapsedMilliseconds} ms");
         Assert(shots > 0, "AI should shoot");
     }
+
+    private static void JsonRoundTrip()
+    {
+        var o = MiniJson.Obj(MiniJson.Parse("{\"a\":[1,2.5,-3e2,null,true],\"s\":\"\\u0635\\u0642\\u0631 \\\"x\\\"\",\"n\":{}}"));
+        Assert(MiniJson.Arr(o["a"]).Count == 5 && (double)MiniJson.Arr(o["a"])[2] == -300, "array numbers");
+        Assert(MiniJson.Str(o, "s") == "صقر \"x\"", "unicode string");
+        string back = MiniJson.Serialize(new Dictionary<string, object> { ["id"] = 12L, ["ang"] = 0.5, ["ok"] = false, ["t"] = "a\nb" });
+        var o2 = MiniJson.Obj(MiniJson.Parse(back));
+        Assert(MiniJson.Num(o2, "id") == 12 && MiniJson.Num(o2, "ang") == 0.5 && !MiniJson.Bool(o2, "ok") && MiniJson.Str(o2, "t") == "a\nb", "serialize: " + back);
+    }
+
+    private static void ServerViewParse()
+    {
+        string json = "{\"id\":42,\"status\":\"play\",\"me\":1,\"stake\":1000,\"prize\":2000,\"seats\":[{\"name\":\"علي\",\"bot\":false},{\"name\":\"Ayman\",\"bot\":true}]," +
+                      "\"groups\":[\"stripe\",\"solid\"],\"hand\":true,\"brk\":false,\"balls\":[[250,250],null,[700,100]],\"turn\":1,\"left\":12000,\"turnMs\":30000," +
+                      "\"last\":{\"seq\":3,\"by\":0,\"foul\":\"الكرة البيضا دخلت\",\"pots\":[0],\"frames\":[[1,2],[3,4]]}}";
+        var v = ServerView.Parse(MiniJson.Parse(json));
+        Assert(v.Id == 42 && v.Playing && v.MyTurn && v.Seats.Count == 2 && v.Seats[1].Bot, "fields");
+        Assert(v.Balls[0].HasValue && !v.Balls[1].HasValue && v.Balls[2].Value.X == 700, "balls");
+        Assert(v.Last.Seq == 3 && v.Last.Frames.Count == 2 && v.Last.Pots[0] == 0, "last shot");
+        var m = SaqrMap.ToMatch(PoolConfig.Default, v);
+        Assert(m.CurrentPlayer == 1 && m.BallInHand && m.Groups[0] == BallGroup.Stripes && m.Groups[1] == BallGroup.Solids, "match state");
+        Assert(m.Table.Balls[1].Pocketed && !m.Table.Balls[0].Pocketed, "pocketed balls");
+        Assert(Math.Abs(m.Table.Balls[0].Position.X + PoolConfig.Default.HalfLength / 2) < 1e-9, "cue ball x");
+        Assert(m.Winner < 0, "no winner while playing");
+    }
+
+    private static void SaqrMapping()
+    {
+        var c = PoolConfig.Default;
+        var corner = SaqrMap.ToCore(c, 0, 0);
+        Assert(Math.Abs(corner.X + c.HalfLength) < 1e-9 && Math.Abs(corner.Y - c.HalfWidth) < 1e-9, "top-left corner maps to (-L/2, +W/2)");
+        var back = SaqrMap.ToServer(c, new Vec2(0.31, -0.12));
+        var again = SaqrMap.ToCore(c, back.X, back.Y);
+        Assert(Math.Abs(again.X - 0.31) < 1e-12 && Math.Abs(again.Y + 0.12) < 1e-12, "round trip");
+        // Pockets: the server's pocket 0..5 are ours too.
+        var g = new TableGeometry(c);
+        var p2 = SaqrMap.ToServer(c, g.Pockets[2].Center);
+        Assert(p2.X > 900 && p2.Y < 50, "pocket 2 is top-right on the server");
+        // A shot to the right and up in core space goes right and up on screen (negative y) on the server.
+        var body = SaqrMap.ShootBody(c, 7, new ShotInput(0.3, 2.0, 0.2, 0.5, 2), new Vec2(0, 0));
+        Assert((double)body["ang"] == -0.3 && (double)body["power"] == 1.0 && (int)body["call"] == 2, "angle, power clamp, call");
+        var spin = (Dictionary<string, object>)body["spin"];
+        Assert((double)spin["y"] == -0.5, "follow is negative y on the server");
+        var place = (Dictionary<string, object>)body["place"];
+        Assert((double)place["x"] == 500 && (double)place["y"] == 250, "placement at the centre");
+        // Frames: pocketed balls keep their last spot, rolling spin follows the motion.
+        var raw = new List<object>();
+        for (int f = 0; f < 2; f++)
+        {
+            var row = new List<object>();
+            for (int i = 0; i < 16; i++) { row.Add(i == 1 && f == 1 ? -100.0 : 100.0 + f * 10 * (i == 0 ? 1 : 0)); row.Add(i == 1 && f == 1 ? -100.0 : 200.0); }
+            raw.Add(row);
+        }
+        var frames = SaqrMap.ToFrames(c, raw);
+        Assert(frames.Count == 2 && frames[1][1].Pocketed && frames[1][1].X == frames[0][1].X, "pocketed frame");
+        Assert(frames[1][0].X > frames[0][0].X && frames[1][0].WY > 0, "cue ball rolls to +x");
+        var t = new TableState();
+        for (int i = 1; i < 16; i++) { t.Balls[i].Pocketed = true; }
+        Assert(SaqrMap.CanPlaceCue(c, t, new Vec2(0, 0)), "free placement allowed");
+        Assert(!SaqrMap.CanPlaceCue(c, t, SaqrMap.ToCore(c, 5, 250)), "placement inside the rail refused");
+    }
+
+    private static void ArabicShaping()
+    {
+        Assert(ArabicText.Fix("Hello 123") == "Hello 123", "latin unchanged");
+        string s = ArabicText.Fix("صقر");
+        // ص initial FEBB, ق medial FED8, ر final FEAE, shown right to left: ر ق ص
+        Assert(s == "\uFEAE\uFED8\uFEBB", "shaped: " + string.Join(" ", Array.ConvertAll(s.ToCharArray(), ch => ((int)ch).ToString("X4"))));
+        string la = ArabicText.Fix("لا");
+        Assert(la == "\uFEFB", "lam-alef ligature");
+        string mixed = ArabicText.Fix("ربح 2000");
+        Assert(mixed.Contains("2000"), "digits keep their order: " + mixed);
+    }
 }
+

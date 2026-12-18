@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using PoolVip.Core;
+using PoolVip.Core.Online;
 using UnityEngine;
 
 namespace PoolVip.Game
@@ -16,7 +18,7 @@ namespace PoolVip.Game
     {
         public const float TurnLimit = 30f;
 
-        private enum Phase { Menu, Aim, Computer, Remote, Striking, Playback, Judged, GameOver }
+        private enum Phase { Menu, Aim, Computer, Remote, Striking, Playback, Judged, GameOver, Server }
 
         // Scene pieces (assigned by GameBootstrap)
         public PoolPhysics Physics;
@@ -35,6 +37,17 @@ namespace PoolVip.Game
         public event Action<RuleResult> ShotJudged;
 
         public MatchState Match => _match;
+
+        /// <summary>True while a Saqr server table drives the match (the server simulates and judges every shot).</summary>
+        public bool Online { get; private set; }
+        /// <summary>Raised when the player leaves an online table from the HUD menu button.</summary>
+        public event Action OnlineLeave;
+        /// <summary>Raised when the result panel's button is pressed after an online game.</summary>
+        public event Action OnlineAgain;
+        /// <summary>Busy playing a shot: the online driver waits before applying a newer table state.</summary>
+        /// <summary>Our stroke is animating and its frames have not come back from the server yet.</summary>
+        public bool AwaitingShot => _phase == Phase.Striking && _awaitServer;
+        public bool PlayingShot => _phase == Phase.Striking || _phase == Phase.Playback || _phase == Phase.Judged;
 
         private Phase _phase = Phase.Menu;
         private MatchState _match;
@@ -60,6 +73,13 @@ namespace PoolVip.Game
         private float _playTime;
         private float _phaseTimer;
 
+        // Online state
+        private float _onlineTurnEnds;
+        private float _onlineTurnLength = TurnLimit;
+        private bool _awaitServer;
+        private MatchState _onlineAfter;
+        private string _onlineMessage;
+
         // Computer state
         private Task<(bool place, Vec2 pos, ShotInput shot)> _aiTask;
         private double _aiStartAngle;
@@ -69,10 +89,9 @@ namespace PoolVip.Game
         {
             Menu.PlayComputer += level => { _aiLevel = level; StartMatch(PlayerKind.Human, PlayerKind.Computer, "You", "Computer"); };
             Menu.PlayLocal += () => StartMatch(PlayerKind.Human, PlayerKind.Human, "Player 1", "Player 2");
-            Menu.SetOnlineAvailable(false, "ONLINE  (next update)");
 
-            Hud.MenuPressed += ShowMenu;
-            Hud.RematchPressed += () => StartMatch(_kinds[0], _kinds[1], _names[0], _names[1]);
+            Hud.MenuPressed += () => { if (Online) OnlineLeave?.Invoke(); else ShowMenu(); };
+            Hud.RematchPressed += () => { if (Online) OnlineAgain?.Invoke(); else StartMatch(_kinds[0], _kinds[1], _names[0], _names[1]); };
             Hud.ToggleViewPressed += () => CameraRig.ToggleView();
             Hud.PocketPressed += p => { _calledPocket = p; _pocketManual = true; };
             Hud.Spin.SpinChanged += s => _spin = s;
@@ -94,6 +113,8 @@ namespace PoolVip.Game
         public void ShowMenu()
         {
             _phase = Phase.Menu;
+            Online = false;
+            _awaitServer = false;
             Hud.SetVisible(false);
             Hud.HideResult();
             Menu.SetVisible(true);
@@ -109,6 +130,7 @@ namespace PoolVip.Game
 
         public void StartMatch(PlayerKind p0, PlayerKind p1, string name0, string name1, int seed = 0, int breaker = 0)
         {
+            Online = false;
             _kinds[0] = p0; _kinds[1] = p1;
             _names[0] = name0; _names[1] = name1;
             if (seed == 0) seed = Environment.TickCount & 0x7fffffff;
@@ -129,6 +151,7 @@ namespace PoolVip.Game
 
         private void BeginTurn()
         {
+            if (Online) { _phase = Phase.Server; ApplyOnlineTurn(); return; }
             if (_match.IsOver) { EndMatch(); return; }
             int cur = _match.CurrentPlayer;
             _turnTime = 0;
@@ -178,6 +201,7 @@ namespace PoolVip.Game
             Hud.SetControlsVisible(false);
             Hud.ShowPocketButtons(false, null, null, -1);
             int w = _match.Winner;
+            if (Online) return; // the online driver shows the result with the prize
             string title = _kinds[w] == PlayerKind.Human && (_kinds[0] != _kinds[1] || true) ? _names[w] + " WINS!" : _names[w] + " wins";
             if (_kinds[0] == PlayerKind.Human && _kinds[1] != PlayerKind.Human)
                 title = w == 0 ? "YOU WIN!" : "YOU LOSE";
@@ -195,6 +219,7 @@ namespace PoolVip.Game
                 case Phase.Aim: UpdateAim(); break;
                 case Phase.Computer: UpdateComputer(); break;
                 case Phase.Remote: UpdateTimer(false); break;
+                case Phase.Server: if (_match != null && !_match.IsOver) UpdateTimer(false); break;
                 case Phase.Striking: UpdateStriking(); break;
                 case Phase.Playback: UpdatePlayback(); break;
                 case Phase.Judged:
@@ -229,6 +254,12 @@ namespace PoolVip.Game
         private bool UpdateTimer(bool local)
         {
             _turnTime += Time.deltaTime;
+            if (Online)
+            {
+                // The server owns the clock (and plays a timed-out turn itself).
+                Hud.SetTimer(_match.CurrentPlayer, Mathf.Clamp01((_onlineTurnEnds - Time.time) / _onlineTurnLength));
+                return false;
+            }
             Hud.SetTimer(_match.CurrentPlayer, 1f - _turnTime / TurnLimit);
             if (!local || _turnTime < TurnLimit) return false;
             var r = EightBallRules.TimeOut(_match);
@@ -263,7 +294,9 @@ namespace PoolVip.Game
             if (_draggingCueBall)
             {
                 var p = CoordMap.ToTable(cloth);
-                if (Physics.IsValidCuePlacement(_match.Table, p, _match.BallInHandBehindHeadString))
+                bool ok = Online ? SaqrMap.CanPlaceCue(Physics.Config, _match.Table, p)
+                                 : Physics.IsValidCuePlacement(_match.Table, p, _match.BallInHandBehindHeadString);
+                if (ok)
                 {
                     _match.Table.Balls[0].Position = p;
                     Balls.Balls[0].Place(p);
@@ -320,10 +353,19 @@ namespace PoolVip.Game
             Guide.SetVisible(false);
             _match.BallInHand = false;
 
-            // Simulate on a worker thread while the cue stroke animates.
-            var start = _match.Table.Clone();
-            var physics = Physics;
-            _simTask = Task.Run(() => physics.SimulateShot(start, shot, true));
+            if (Online)
+            {
+                // The server simulates the shot; its frames arrive through PlayServerShot.
+                _simTask = null;
+                _awaitServer = true;
+            }
+            else
+            {
+                // Simulate on a worker thread while the cue stroke animates.
+                var start = _match.Table.Clone();
+                var physics = Physics;
+                _simTask = Task.Run(() => physics.SimulateShot(start, shot, true));
+            }
 
             Vector3 cueBall = CoordMap.BallCenter(_match.Table.Balls[0].Position);
             Cue.SetVisible(true);
@@ -338,6 +380,14 @@ namespace PoolVip.Game
         {
             _phaseTimer += Time.deltaTime;
             if (!_strikeContact && _phaseTimer < 0.5f) return;
+            if (Online)
+            {
+                if (_record == null || _awaitServer) { Cue.SetVisible(false); return; }
+                _playTime = 0;
+                _phase = Phase.Playback;
+                CameraRig.SetMode(PoolCameraRig.Mode.Follow);
+                return;
+            }
             if (!_simTask.IsCompleted) return;
             if (_simTask.IsFaulted)
             {
@@ -370,6 +420,18 @@ namespace PoolVip.Game
 
         private void Judge()
         {
+            if (Online)
+            {
+                _record = null;
+                if (_onlineAfter != null) _match = _onlineAfter;
+                _onlineAfter = null;
+                Balls.ShowState(_match.Table);
+                Hud.SetGroups(_match);
+                if (!string.IsNullOrEmpty(_onlineMessage)) Hud.ShowMessage(_onlineMessage);
+                _phase = Phase.Judged;
+                _phaseTimer = 0.5f;
+                return;
+            }
             var result = EightBallRules.Apply(Physics, _match, _record);
             EnsureCueBallOnTable();
             Balls.ShowState(_match.Table);
@@ -452,6 +514,164 @@ namespace PoolVip.Game
             Cue.Aim(cueBall, dir, pull, new Vector2((float)_pendingShot.SpinSide, (float)_pendingShot.SpinVertical));
             CameraRig.SetTargets(cueBall, dir);
             if (_phaseTimer > 1.5f) Shoot(_pendingShot);
+        }
+
+        // ------------------------------------------------------------------ online (Saqr server)
+
+        /// <summary>Opens an online table: seat <paramref name="me"/> is played here, the other seat comes from the server.</summary>
+        public void StartOnline(string name0, string name1, string info0, string info1, int me)
+        {
+            Online = true;
+            _awaitServer = false;
+            _record = null;
+            _onlineAfter = null;
+            _kinds[0] = me == 0 ? PlayerKind.Human : PlayerKind.Remote;
+            _kinds[1] = me == 1 ? PlayerKind.Human : PlayerKind.Remote;
+            _names[0] = name0; _names[1] = name1;
+            Menu.SetVisible(false);
+            Hud.SetVisible(true);
+            Hud.HideResult();
+            Hud.SetPlayer(0, ArabicText.Fix(name0), info0, Letter(name0));
+            Hud.SetPlayer(1, ArabicText.Fix(name1), info1, Letter(name1));
+            _phase = Phase.Server;
+            Cue.SetVisible(false);
+            Guide.SetVisible(false);
+            Hud.SetControlsVisible(false);
+        }
+
+        /// <summary>Shows the latest table from the server when no shot is playing.</summary>
+        public void SyncServerState(MatchState m, bool myTurn, double leftMs, double turnMs, string hint)
+        {
+            if (!Online || PlayingShot || _phase == Phase.GameOver) return;
+            _onlineTurnLength = Mathf.Max(1f, (float)turnMs / 1000f);
+            _onlineTurnEnds = Time.time + (float)leftMs / 1000f;
+            bool sameTurn = _match != null && m.CurrentPlayer == _match.CurrentPlayer;
+            if (_phase == Phase.Aim && myTurn && sameTurn) return; // keep the player's aim and cue ball
+            bool refresh = !sameTurn || _phase != Phase.Server || m.IsOver != (_match != null && _match.IsOver);
+            _match = m;
+            Hud.SetGroups(m);
+            Hud.SetHint(myTurn ? "" : hint ?? "");
+            if (refresh || myTurn) { _phase = Phase.Server; ApplyOnlineTurn(); }
+            else Balls.ShowState(m.Table);
+        }
+
+        private void ApplyOnlineTurn()
+        {
+            if (_match == null) return;
+            if (_match.IsOver) { Cue.SetVisible(false); Guide.SetVisible(false); Hud.SetControlsVisible(false); Balls.ShowState(_match.Table); return; }
+            int cur = _match.CurrentPlayer;
+            Hud.SetActivePlayer(cur);
+            Balls.ShowState(_match.Table);
+            if (_kinds[cur] == PlayerKind.Human)
+            {
+                _spin = Vector2.zero;
+                Hud.Spin.SetSpin(Vector2.zero);
+                Hud.Power.SetPower(0);
+                _calledPocket = -1;
+                _pocketManual = false;
+                _draggingCueBall = false;
+                _aimAngle = DefaultAimAngle();
+                _phase = Phase.Aim;
+                Hud.SetControlsVisible(true);
+                Hud.SetHint(_match.BallInHand ? "Ball in hand: drag the white ball anywhere" : "Your turn");
+                CameraRig.SetMode(CameraRig.Prefer3D ? PoolCameraRig.Mode.Aim : PoolCameraRig.Mode.TopDown);
+            }
+            else
+            {
+                _phase = Phase.Server;
+                Cue.SetVisible(false);
+                Guide.SetVisible(false);
+                Hud.SetControlsVisible(false);
+                Hud.ShowPocketButtons(false, null, null, -1);
+                CameraRig.SetMode(PoolCameraRig.Mode.TopDown);
+            }
+        }
+
+        /// <summary>
+        /// Plays a shot the server simulated (ours or the opponent's), then shows <paramref name="after"/>.
+        /// </summary>
+        public void PlayServerShot(List<BallFrame[]> frames, MatchState after, string message)
+        {
+            if (!Online) return;
+            _onlineAfter = after;
+            _onlineMessage = message;
+            if (frames == null || frames.Count < 2) { _awaitServer = false; _record = null; Judge(); return; }
+            var record = new ShotRecord { FrameInterval = SaqrMap.FrameInterval };
+            record.Frames.AddRange(frames);
+            record.Duration = (frames.Count - 1) * SaqrMap.FrameInterval;
+            _record = record;
+
+            if (_phase == Phase.Striking && _awaitServer)
+            {
+                _awaitServer = false; // our own stroke is animating: playback starts at contact
+                return;
+            }
+            // Opponent's shot: show the cue along the line the white ball took, then play.
+            double angle = _aimAngle;
+            var f0 = frames[0][0];
+            for (int i = 1; i < frames.Count; i++)
+            {
+                var f = frames[i][0];
+                double dx = f.X - f0.X, dy = f.Y - f0.Y;
+                if (dx * dx + dy * dy > 1e-6) { angle = Math.Atan2(dy, dx); break; }
+            }
+            _match.Table.Balls[0].Position = new Vec2(f0.X, f0.Y);
+            _match.Table.Balls[0].Pocketed = false;
+            Balls.ShowState(_match.Table);
+            _pendingShot = new ShotInput(angle, 0.6);
+            _aimAngle = angle;
+            Hud.SetControlsVisible(false);
+            Hud.ShowPocketButtons(false, null, null, -1);
+            Guide.SetVisible(false);
+            Cue.SetVisible(true);
+            Cue.Aim(CoordMap.BallCenter(_match.Table.Balls[0].Position), CoordMap.Direction(angle), 0.6f, Vector2.zero);
+            _strikeContact = false;
+            Cue.PlayStrike();
+            _awaitServer = false;
+            _phase = Phase.Striking;
+            _phaseTimer = 0;
+        }
+
+        /// <summary>The server refused our shot: let the player aim again.</summary>
+        public void CancelServerShot(string message)
+        {
+            if (!Online) return;
+            _awaitServer = false;
+            _record = null;
+            if (!string.IsNullOrEmpty(message)) Hud.ShowMessage(message);
+            _phase = Phase.Server;
+            ApplyOnlineTurn();
+        }
+
+        /// <summary>Shows the end of an online game.</summary>
+        public void ShowOnlineResult(string title, string sub)
+        {
+            _phase = Phase.GameOver;
+            Cue.SetVisible(false);
+            Guide.SetVisible(false);
+            Hud.SetControlsVisible(false);
+            Hud.ShowPocketButtons(false, null, null, -1);
+            Hud.ShowResult(title, sub);
+        }
+
+        /// <summary>Leaves online mode and hides the table HUD (used while the lobby is open).</summary>
+        public void HideTable()
+        {
+            Online = false;
+            _awaitServer = false;
+            _phase = Phase.Menu;
+            Hud.SetVisible(false);
+            Hud.HideResult();
+            Cue.SetVisible(false);
+            Guide.SetVisible(false);
+            CameraRig.SetMode(PoolCameraRig.Mode.TopDown);
+        }
+
+        private static char Letter(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return '?';
+            string shaped = ArabicText.Fix(name.Substring(0, 1));
+            return shaped.Length > 0 ? shaped[0] : name[0];
         }
 
         // ------------------------------------------------------------------ helpers

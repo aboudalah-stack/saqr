@@ -11,6 +11,7 @@ namespace PoolVip.Game
     {
         public static GameBootstrap Instance { get; private set; }
         public PoolGameController Controller { get; private set; }
+        public OnlineMatch Online { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoStart()
@@ -39,6 +40,11 @@ namespace PoolVip.Game
             foreach (var light in FindObjectsOfType<Light>()) Destroy(light.gameObject);
 
             Build();
+        }
+
+        private void OnDestroy()
+        {
+            if (Online != null) Application.deepLinkActivated -= Online.HandleDeepLink;
         }
 
         private void Build()
@@ -74,6 +80,20 @@ namespace PoolVip.Game
             controller.Input = input;
             controller.Init();
             Controller = controller;
+
+            // Online on the Saqr server (same accounts and coins as the Saqr app).
+            var lobby = OnlineLobbyView.Build();
+            lobby.transform.SetParent(root, false);
+            var online = gameObject.AddComponent<OnlineMatch>();
+            online.Game = controller;
+            online.Lobby = lobby;
+            online.Menu = menu;
+            online.Init();
+            Online = online;
+
+            // Facebook / Google sign-in returns through the saqrpool://login deep link.
+            Application.deepLinkActivated += online.HandleDeepLink;
+            if (!string.IsNullOrEmpty(Application.absoluteURL)) online.HandleDeepLink(Application.absoluteURL);
         }
     }
 }

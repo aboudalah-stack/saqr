@@ -53,7 +53,7 @@ namespace PoolVip.EditorTools
         {
             PlayerSettings.companyName = "Saqr";
             PlayerSettings.productName = "8 Ball Pool VIP";
-            PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.bundleVersion = "0.2.0";
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.saqr.eightballvip");
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.saqr.eightballvip");
 
@@ -71,11 +71,13 @@ namespace PoolVip.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3, UnityEngine.Rendering.GraphicsDeviceType.Vulkan });
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
-            PlayerSettings.Android.bundleVersionCode = 1;
+            PlayerSettings.Android.bundleVersionCode = 2;
 
             // iOS
             PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.iOS.targetOSVersionString = "13.0";
+            // Facebook / Google sign-in comes back to the game through saqrpool://login
+            PlayerSettings.iOS.iOSUrlSchemes = new[] { "saqrpool" };
 
             // Shadows and MSAA for the "ultra" look; mobile GPUs handle 2x MSAA fine.
             QualitySettings.antiAliasing = 2;
