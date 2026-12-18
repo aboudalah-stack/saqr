@@ -124,6 +124,8 @@ namespace PoolVip.Core.Online
         public double Chips;
         public int Vip;
         public int Level = 1;
+        public double VipPoints;
+        public long NextDaily;   // unix ms when the daily gift is ready again, 0 = ready
 
         public static SaqrProfile Parse(object json)
         {
@@ -136,6 +138,8 @@ namespace PoolVip.Core.Online
                 Chips = Num(d, "chips"),
                 Vip = IntOrNull(d, "vip") ?? 0,
                 Level = IntOrNull(d, "level") ?? 1,
+                VipPoints = Num(d, "vipPoints"),
+                NextDaily = (long)Num(d, "nextDaily"),
             };
         }
     }
@@ -254,6 +258,29 @@ namespace PoolVip.Core.Online
                 result.Add(frame);
             }
             return result;
+        }
+
+        /// <summary>Server events [frame, kind 1 ball-ball | 2 rail | 3 pocket, a, b, speed] as playback events (speed in m/s).</summary>
+        public static List<ShotEvent> ToEvents(PoolConfig c, List<object> raw)
+        {
+            var list = new List<ShotEvent>();
+            if (raw == null) return list;
+            double s = Scale(c);
+            foreach (var r in raw)
+            {
+                var e = Arr(r);
+                if (e == null || e.Count < 5 || !(e[0] is double f) || !(e[1] is double k)) continue;
+                var type = k == 1 ? ShotEventType.BallBall : k == 2 ? ShotEventType.BallCushion : ShotEventType.Pocketed;
+                list.Add(new ShotEvent
+                {
+                    Type = type,
+                    Time = f * FrameInterval,
+                    BallA = e[2] is double a ? (int)a : 0,
+                    BallB = e[3] is double b ? (int)b : -1,
+                    Speed = type == ShotEventType.Pocketed ? 1.0 : (e[4] is double v ? v * s : 0),
+                });
+            }
+            return list;
         }
 
         /// <summary>Request body for the "shoot" action.</summary>

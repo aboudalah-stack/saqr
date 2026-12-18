@@ -12,15 +12,15 @@ namespace PoolVip.EditorTools
     /// </summary>
     public static class BuildScript
     {
-        [MenuItem("8 Ball Pool VIP/Build Android APK")]
+        [MenuItem("Saqr Pool VIP/Build Android APK")]
         public static void BuildAndroid()
         {
             ProjectSetup.EnsureScene();
             ProjectSetup.ApplyPlayerSettings();
             EditorUserBuildSettings.buildAppBundle = false;
 
-            string output = GetArg("-customBuildPath") ?? "Builds/Android/8BallPoolVIP.apk";
-            if (!output.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) output = Path.Combine(output, "8BallPoolVIP.apk");
+            string output = GetArg("-customBuildPath") ?? "Builds/Android/SaqrPoolVIP.apk";
+            if (!output.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) output = Path.Combine(output, "SaqrPoolVIP.apk");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
 
             var options = new BuildPlayerOptions
@@ -34,7 +34,7 @@ namespace PoolVip.EditorTools
             Report(BuildPipeline.BuildPlayer(options));
         }
 
-        [MenuItem("8 Ball Pool VIP/Build iOS Xcode Project")]
+        [MenuItem("Saqr Pool VIP/Build iOS Xcode Project")]
         public static void BuildIOS()
         {
             ProjectSetup.EnsureScene();

@@ -71,6 +71,7 @@ namespace PoolVip.Game
         private ShotRecord _record;
         private bool _strikeContact;
         private float _playTime;
+        private int _nextEvent;
         private float _phaseTimer;
 
         // Online state
@@ -104,7 +105,7 @@ namespace PoolVip.Game
             Input.Zoomed += z => CameraRig.Zoom(z);
             Input.Orbited += (yaw, pitch) => CameraRig.Orbit(yaw, pitch);
 
-            Cue.OnStrikeContact += () => _strikeContact = true;
+            Cue.OnStrikeContact += () => { _strikeContact = true; SoundBank.Instance?.PlayStrike((float)_pendingShot.Power); };
             ShowMenu();
         }
 
@@ -205,6 +206,7 @@ namespace PoolVip.Game
             string title = _kinds[w] == PlayerKind.Human && (_kinds[0] != _kinds[1] || true) ? _names[w] + " WINS!" : _names[w] + " wins";
             if (_kinds[0] == PlayerKind.Human && _kinds[1] != PlayerKind.Human)
                 title = w == 0 ? "YOU WIN!" : "YOU LOSE";
+            if (_kinds[w] == PlayerKind.Human) SoundBank.Instance?.PlayWin(); else SoundBank.Instance?.PlayLose();
             Hud.ShowResult(title, "Shots played: " + _match.ShotNumber);
         }
 
@@ -384,6 +386,7 @@ namespace PoolVip.Game
             {
                 if (_record == null || _awaitServer) { Cue.SetVisible(false); return; }
                 _playTime = 0;
+                _nextEvent = 0;
                 _phase = Phase.Playback;
                 CameraRig.SetMode(PoolCameraRig.Mode.Follow);
                 return;
@@ -399,6 +402,7 @@ namespace PoolVip.Game
             _record = _simTask.Result;
             _simTask = null;
             _playTime = 0;
+            _nextEvent = 0;
             _phase = Phase.Playback;
             CameraRig.SetMode(PoolCameraRig.Mode.Follow);
         }
@@ -412,6 +416,9 @@ namespace PoolVip.Game
             int i = Mathf.Min((int)fi, frames.Count - 1);
             int j = Mathf.Min(i + 1, frames.Count - 1);
             Balls.ShowFrame(frames[i], frames[j], fi - i, dt);
+            var events = _record.Events;
+            while (_nextEvent < events.Count && events[_nextEvent].Time <= _playTime)
+                SoundBank.Instance?.PlayEvent(events[_nextEvent++]);
             var cf = frames[j][0];
             CameraRig.SetTargets(new Vector3(cf.X, CoordMap.BallRadius, cf.Y), CoordMap.Direction(_pendingShot.Angle));
 
@@ -590,7 +597,7 @@ namespace PoolVip.Game
         /// <summary>
         /// Plays a shot the server simulated (ours or the opponent's), then shows <paramref name="after"/>.
         /// </summary>
-        public void PlayServerShot(List<BallFrame[]> frames, MatchState after, string message)
+        public void PlayServerShot(List<BallFrame[]> frames, List<ShotEvent> events, MatchState after, string message)
         {
             if (!Online) return;
             _onlineAfter = after;
@@ -598,6 +605,7 @@ namespace PoolVip.Game
             if (frames == null || frames.Count < 2) { _awaitServer = false; _record = null; Judge(); return; }
             var record = new ShotRecord { FrameInterval = SaqrMap.FrameInterval };
             record.Frames.AddRange(frames);
+            if (events != null) record.Events.AddRange(events);
             record.Duration = (frames.Count - 1) * SaqrMap.FrameInterval;
             _record = record;
 

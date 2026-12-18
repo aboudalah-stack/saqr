@@ -30,9 +30,55 @@ public static class Program
         Run("Online: server view parses", ServerViewParse);
         Run("Online: table coordinates and shot body", SaqrMapping);
         Run("Online: Arabic shaping and order", ArabicShaping);
+        Run("VIP: account card, rankings and rewards parse", AccountParse);
+        Run("VIP: progress to the next level", VipProgress);
+        Run("VIP: cue shop unlocks", CueUnlocks);
+        Run("Sound: server shot events", ServerEvents);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
+    }
+
+    private static void AccountParse()
+    {
+        var c = SaqrCard.Parse(MiniJson.Parse("{\"name\":\"Ayman\",\"code\":\"123456\",\"chips\":5000000,\"level\":4,\"rounds\":20,\"wins\":11,\"best\":900000,\"vip\":3,\"likes\":7,\"rank\":12,\"friends\":2}"));
+        Assert(c.Name == "Ayman" && c.Code == "123456" && c.Chips == 5000000 && c.Level == 4 && c.Rounds == 20 && c.Wins == 11 && c.Vip == 3 && c.Rank == 12 && c.Friends == 2, "card");
+        var b = SaqrLeaderboard.Parse(MiniJson.Parse("{\"kind\":\"level\",\"top\":[{\"id\":\"a\",\"name\":\"X\",\"vip\":2,\"val\":9,\"rank\":1,\"me\":false},{\"id\":\"b\",\"name\":\"Y\",\"vip\":0,\"val\":5,\"rank\":2,\"me\":true}],\"me\":{\"rank\":2,\"val\":5},\"total\":80}"));
+        Assert(b.Kind == "level" && b.Top.Count == 2 && b.Top[1].Me && b.Top[0].Value == 9 && b.MyRank == 2 && b.Total == 80, "leaderboard");
+        var d = SaqrReward.Parse(MiniJson.Parse("{\"chips\":1200000,\"amount\":200000,\"nextDaily\":1800000000000}"));
+        Assert(d.Amount == 200000 && d.Chips == 1200000 && d.NextDaily == 1800000000000, "daily");
+        var w = SaqrReward.Parse(MiniJson.Parse("{\"seg\":3,\"prize\":2800000000,\"mult\":1.4,\"chips\":5,\"left\":2}"));
+        Assert(w.Segment == 3 && w.Amount == 2800000000 && Math.Abs(w.Mult - 1.4) < 1e-9 && w.SpinsLeft == 2, "wheel");
+    }
+
+    private static void VipProgress()
+    {
+        Assert(SaqrVip.Progress(0, 0) == 0, "start");
+        Assert(Math.Abs(SaqrVip.Progress(0, 500) - 0.5) < 1e-9, "half way to VIP 1");
+        Assert(Math.Abs(SaqrVip.Progress(1, 3000) - 0.5) < 1e-9, "half way to VIP 2");
+        Assert(SaqrVip.Progress(SaqrVip.Max, 1e12) == 1, "top level is full");
+        Assert(SaqrVip.Need.Length == SaqrVip.WheelMult.Length, "tables match");
+    }
+
+    private static void CueUnlocks()
+    {
+        Assert(CueCatalog.All[0].Unlocked(0, 1), "first cue is free");
+        var ids = new HashSet<string>();
+        foreach (var c in CueCatalog.All) { Assert(ids.Add(c.Id), "unique id " + c.Id); Assert(CueCatalog.Find(c.Id) == c, "find"); }
+        var royal = CueCatalog.Find("royal");
+        Assert(royal != null && !royal.Unlocked(8, 9) && royal.Unlocked(8, 10) && !royal.Unlocked(7, 99), "VIP and level both needed");
+        Assert(CueCatalog.Find("nope") == CueCatalog.All[0], "unknown cue falls back to the free one");
+    }
+
+    private static void ServerEvents()
+    {
+        var c = PoolConfig.Default;
+        var raw = MiniJson.Arr(MiniJson.Parse("[[0,1,0,3,500],[30,2,3,-1,200],[60,3,3,2,100],[1,9]]"));
+        var e = SaqrMap.ToEvents(c, raw);
+        Assert(e.Count == 3, "bad rows dropped");
+        Assert(e[0].Type == ShotEventType.BallBall && e[1].Type == ShotEventType.BallCushion && e[2].Type == ShotEventType.Pocketed, "types");
+        Assert(e[1].Time > e[0].Time && e[2].Time > e[1].Time, "in time order");
+        Assert(e[0].Speed > e[1].Speed && e[0].Speed > 0, "speed scaled");
     }
 
     private static void Run(string name, Action test)

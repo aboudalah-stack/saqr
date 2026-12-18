@@ -9,7 +9,7 @@ namespace PoolVip.EditorTools
     /// <summary>
     /// One-click setup: creates the (empty) main scene, adds it to the build and applies the
     /// Android / iOS player settings. Runs automatically the first time the project is opened,
-    /// and from the menu "8 Ball Pool VIP > Setup Project".
+    /// and from the menu "Saqr Pool VIP > Setup Project".
     /// </summary>
     [InitializeOnLoad]
     public static class ProjectSetup
@@ -26,14 +26,14 @@ namespace PoolVip.EditorTools
             };
         }
 
-        [MenuItem("8 Ball Pool VIP/Setup Project")]
+        [MenuItem("Saqr Pool VIP/Setup Project")]
         public static void Setup()
         {
             EnsureScene();
             ApplyPlayerSettings();
             EditorPrefs.SetBool(DoneKey, true);
             AssetDatabase.SaveAssets();
-            Debug.Log("8 Ball Pool VIP: project set up. Open Assets/_Project/Scenes/Main.unity and press Play.");
+            Debug.Log("Saqr Pool VIP: project set up. Open Assets/_Project/Scenes/Main.unity and press Play.");
         }
 
         public static void EnsureScene()
@@ -52,10 +52,10 @@ namespace PoolVip.EditorTools
         public static void ApplyPlayerSettings()
         {
             PlayerSettings.companyName = "Saqr";
-            PlayerSettings.productName = "8 Ball Pool VIP";
+            PlayerSettings.productName = "Saqr Pool VIP";
             PlayerSettings.bundleVersion = "0.2.0";
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.saqr.eightballvip");
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.saqr.eightballvip");
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.saqr.poolvip");
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.saqr.poolvip");
 
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;

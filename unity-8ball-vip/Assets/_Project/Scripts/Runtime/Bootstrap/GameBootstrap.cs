@@ -17,7 +17,7 @@ namespace PoolVip.Game
         private static void AutoStart()
         {
             if (Instance != null || FindObjectOfType<GameBootstrap>() != null) return;
-            new GameObject("8 Ball Pool VIP").AddComponent<GameBootstrap>();
+            new GameObject("Saqr Pool VIP").AddComponent<GameBootstrap>();
         }
 
         private void Awake()
@@ -53,6 +53,7 @@ namespace PoolVip.Game
             CoordMap.BallRadius = (float)physics.Config.BallRadius;
             Transform root = transform;
 
+            SoundBank.Build(root);
             EnvironmentBuilder.Build(root);
             var table = TableView.Build(physics, root, new Color(0.07f, 0.42f, 0.2f));
             var balls = BallSet.Build(root, table, CoordMap.BallRadius);
@@ -90,6 +91,16 @@ namespace PoolVip.Game
             online.Menu = menu;
             online.Init();
             Online = online;
+
+            // VIP centre: profile, cue shop, daily gift and wheel, rankings.
+            var vipView = VipCenterView.Build();
+            vipView.transform.SetParent(root, false);
+            var vip = gameObject.AddComponent<VipCenter>();
+            vip.View = vipView;
+            vip.Menu = menu;
+            vip.Online = online;
+            vip.Cue = cue;
+            vip.Init();
 
             // Facebook / Google sign-in returns through the saqrpool://login deep link.
             Application.deepLinkActivated += online.HandleDeepLink;

@@ -141,6 +141,30 @@ namespace PoolVip.Game
             return Profile;
         }
 
+        /// <summary>The player's card: level, games, wins, rank (rpc player_card).</summary>
+        public async Task<SaqrCard> Card() => SaqrCard.Parse(await Send("POST", "/rest/v1/rpc/player_card", "{}", true));
+
+        /// <summary>Top 50 by "wealth" (coins + safe) or "level" (rpc leaderboard_kind).</summary>
+        public async Task<SaqrLeaderboard> Leaderboard(string kind) =>
+            SaqrLeaderboard.Parse(await Send("POST", "/rest/v1/rpc/leaderboard_kind",
+                MiniJson.Serialize(new Dictionary<string, object> { ["p_kind"] = kind }), true));
+
+        /// <summary>The Saqr daily gift, once every 20 hours (rpc claim_daily).</summary>
+        public async Task<SaqrReward> ClaimDaily()
+        {
+            var r = SaqrReward.Parse(await Send("POST", "/rest/v1/rpc/claim_daily", "{}", true));
+            if (r != null && Profile != null) { Profile.Chips = r.Chips; Profile.NextDaily = r.NextDaily; }
+            return r;
+        }
+
+        /// <summary>One spin of the Saqr daily wheel, 3 a day (rpc spin_wheel).</summary>
+        public async Task<SaqrReward> SpinWheel()
+        {
+            var r = SaqrReward.Parse(await Send("POST", "/rest/v1/rpc/spin_wheel", "{}", true));
+            if (r != null && Profile != null) Profile.Chips = r.Chips;
+            return r;
+        }
+
         /// <summary>Calls the server's pool function. Returns null when the server has no table for us.</summary>
         public async Task<ServerView> Pool(Dictionary<string, object> body)
         {

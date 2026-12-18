@@ -62,7 +62,7 @@ namespace PoolVip.Game
             _players[1] = BuildPlayerPanel(root, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-150, -18), true);
 
             var title = UIFactory.Anchored("Title", root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(420, 90));
-            var t = UIFactory.Label(title, "8 BALL POOL\nVIP", 34, UIFactory.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var t = UIFactory.Label(title, "SAQR POOL\nVIP", 34, UIFactory.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold);
             t.lineSpacing = 0.9f;
 
             _controls = UIFactory.Rect("Controls", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);

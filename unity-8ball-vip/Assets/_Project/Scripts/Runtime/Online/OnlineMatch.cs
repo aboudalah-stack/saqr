@@ -57,7 +57,7 @@ namespace PoolVip.Game
 
         // ------------------------------------------------------------------ screens
 
-        private void Open()
+        public void Open()
         {
             Menu.SetVisible(false);
             Game.HideTable();
@@ -158,7 +158,8 @@ namespace PoolVip.Game
                 _lastSeq = v.Last.Seq;
                 if (playShots && v.Last.Frames != null && v.Last.Frames.Count > 1)
                 {
-                    Game.PlayServerShot(SaqrMap.ToFrames(Config, v.Last.Frames), SaqrMap.ToMatch(Config, v), ShotMessage(v));
+                    Game.PlayServerShot(SaqrMap.ToFrames(Config, v.Last.Frames), SaqrMap.ToEvents(Config, v.Last.Events),
+                        SaqrMap.ToMatch(Config, v), ShotMessage(v));
                     return;
                 }
             }
@@ -173,6 +174,7 @@ namespace PoolVip.Game
                 string sub = won ? "+" + OnlineLobbyView.Coins(v.Prize) + " coins" : ArabicText.Fix(v.Why ?? "");
                 Game.SyncServerState(SaqrMap.ToMatch(Config, v), false, 0, v.TurnMs, "");
                 Game.ShowOnlineResult(won ? "YOU WIN!" : "YOU LOSE", sub);
+                if (won) SoundBank.Instance?.PlayWin(); else SoundBank.Instance?.PlayLose();
                 Run(async () => { await Client.RefreshProfile(); }, false);
                 return;
             }

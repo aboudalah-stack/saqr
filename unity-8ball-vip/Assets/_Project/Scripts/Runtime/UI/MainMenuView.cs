@@ -11,12 +11,16 @@ namespace PoolVip.Game
         public event Action<PoolAI.Level> PlayComputer;
         public event Action PlayLocal;
         public event Action PlayOnline;
+        public event Action<VipCenterView.Tab> OpenVip;
+        public event Action ToggleSound;
 
         private Canvas _canvas;
         private PoolAI.Level _level = PoolAI.Level.Medium;
         private readonly Button[] _levelButtons = new Button[4];
         private Button _onlineButton;
         private Text _onlineLabel;
+        private Text _account;
+        private Text _soundLabel;
 
         public static MainMenuView Build()
         {
@@ -35,7 +39,7 @@ namespace PoolVip.Game
             bg.raycastTarget = true;
 
             var title = UIFactory.Anchored("Title", root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(1400, 160));
-            UIFactory.Label(title, "8 BALL POOL", 120, UIFactory.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIFactory.Label(title, "SAQR POOL", 120, UIFactory.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold);
             var vip = UIFactory.Anchored("Vip", root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -225), new Vector2(600, 90));
             var vipFrame = vip.gameObject.AddComponent<Image>();
             vipFrame.sprite = UIFactory.Rounded;
@@ -64,6 +68,22 @@ namespace PoolVip.Game
                 () => PlayOnline?.Invoke(), false, 44);
             _onlineLabel = _onlineButton.GetComponentInChildren<Text>();
 
+            // VIP centre row
+            string[] vipNames = { "PROFILE", "CUES", "DAILY GIFT", "RANKING" };
+            for (int i = 0; i < 4; i++)
+            {
+                var tab = (VipCenterView.Tab)i;
+                UIFactory.Button(root, vipNames[i], new Vector2(0.5f, 0.5f), new Vector2(-405 + i * 270, -410), new Vector2(250, 90),
+                    () => { SoundBank.Instance?.PlayTap(); OpenVip?.Invoke(tab); }, i == 2, 32);
+            }
+
+            // Saqr account strip (top left) and sound (top right)
+            var acc = UIFactory.Anchored("Account", root, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -30), new Vector2(620, 60));
+            _account = UIFactory.Label(acc, "", 32, UIFactory.GoldBright, TextAnchor.MiddleLeft);
+            var sound = UIFactory.Button(root, "SOUND ON", new Vector2(1, 1), new Vector2(-150, -60), new Vector2(240, 80),
+                () => ToggleSound?.Invoke(), false, 30);
+            _soundLabel = sound.GetComponentInChildren<Text>();
+
             var footer = UIFactory.Anchored("Footer", root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 30), new Vector2(1400, 50));
             UIFactory.Label(footer, "Saqr Games", 28, new Color(UIFactory.Gold.r, UIFactory.Gold.g, UIFactory.Gold.b, 0.7f));
 
@@ -87,5 +107,14 @@ namespace PoolVip.Game
         }
 
         public void SetVisible(bool v) => _canvas.gameObject.SetActive(v);
+
+        /// <summary>Shows the Saqr account at the top of the menu, or a hint when signed out.</summary>
+        public void SetAccount(PoolVip.Core.Online.SaqrProfile p)
+        {
+            _account.text = p == null ? "Not signed in" :
+                PoolVip.Core.Online.ArabicText.Fix(p.Name ?? "") + "   ·   " + OnlineLobbyView.Coins(p.Chips) + "   ·   VIP " + p.Vip;
+        }
+
+        public void SetSoundOn(bool on) => _soundLabel.text = on ? "SOUND ON" : "SOUND OFF";
     }
 }
