@@ -1,0 +1,14 @@
+{
+    "name": "PoolVip.Game",
+    "rootNamespace": "PoolVip.Game",
+    "references": ["PoolVip.Core"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
