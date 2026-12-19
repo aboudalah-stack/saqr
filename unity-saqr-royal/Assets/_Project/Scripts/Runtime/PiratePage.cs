@@ -36,7 +36,9 @@ namespace SaqrRoyal.Game
 
         private readonly CardView[] _lady = new CardView[2], _pirate = new CardView[2], _board = new CardView[5];
         private Text _phase, _ladyCat, _pirateCat, _banner, _counts;
-        private RectTransform _bannerBox, _road;
+        private RectTransform _bannerBox, _road, _fxLayer, _balance, _boardModal, _boardGrid, _bigBox;
+        private Text _bigText, _boardCounts;
+        private readonly Dictionary<string, RectTransform> _cellRects = new Dictionary<string, RectTransform>();
         private readonly List<CellView> _cells = new List<CellView>();
         private readonly List<RectTransform> _chipButtons = new List<RectTransform>();
         private Button _repeat;
@@ -57,10 +59,11 @@ namespace SaqrRoyal.Game
             var phb = ph.gameObject.AddComponent<Image>();
             phb.sprite = Ui.Rounded; phb.type = Image.Type.Sliced; phb.color = new Color(0, 0, 0, 0.5f);
             _phase = Ui.Label(ph, "", 38, Ui.Text, TextAnchor.MiddleCenter, true);
-            BalanceLabel.Create(bar, new Vector2(1, 0.5f), new Vector2(-200, 0), null);
+            _balance = (RectTransform)BalanceLabel.Create(bar, new Vector2(1, 0.5f), new Vector2(-200, 0), null).transform;
 
             // road of last winners
-            _road = Ui.Box("Road", root, new Vector2(0.5f, 1), new Vector2(-140, -150), new Vector2(1300, 46));
+            _road = Ui.Box("Road", root, new Vector2(0.5f, 1), new Vector2(-200, -150), new Vector2(1200, 46));
+            Ui.Button(root, "لوح النتايج", new Vector2(0, 1), new Vector2(110, -150), new Vector2(200, 56), OpenBoard, Ui.Style.Dark, 26);
             var cnt = Ui.Box("Counts", root, new Vector2(1, 1), new Vector2(-260, -150), new Vector2(480, 46));
             _counts = Ui.Label(cnt, "", 28, Ui.TextDim);
 
@@ -92,6 +95,15 @@ namespace SaqrRoyal.Game
             bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0.20f, 0.08f, 0.30f, 0.94f);
             _banner = Ui.Label(_bannerBox, "", 40, Ui.Gold, TextAnchor.MiddleCenter, true);
             _bannerBox.gameObject.SetActive(false);
+
+            _bigBox = Ui.Box("BigWins", root, new Vector2(0.5f, 0.5f), new Vector2(0, 205), new Vector2(1000, 56));
+            var bgb = _bigBox.gameObject.AddComponent<Image>();
+            bgb.sprite = Ui.Rounded; bgb.type = Image.Type.Sliced; bgb.color = new Color(0.55f, 0.35f, 0.05f, 0.92f);
+            _bigText = Ui.Label(_bigBox, "", 30, Color.white, TextAnchor.MiddleCenter, true);
+            _bigBox.gameObject.SetActive(false);
+
+            _fxLayer = Ui.Fill("FxLayer", root);
+            BuildBoard(root);
             DrawChips();
         }
 
@@ -129,6 +141,7 @@ namespace SaqrRoyal.Game
             v.BetBox.gameObject.SetActive(false);
             Ui.Tap(rt, () => AddBet(cell.Id));
             _cells.Add(v);
+            _cellRects[cell.Id] = rt;
         }
 
         // ---------------------------------------------------------------- show and hide
@@ -205,6 +218,7 @@ namespace SaqrRoyal.Game
             foreach (var c in _board) { c.ShowBack(); c.SetVisible(false); }
             Ui.Set(_ladyCat, ""); Ui.Set(_pirateCat, "");
             _bannerBox.gameObject.SetActive(false);
+            _bigBox.gameObject.SetActive(false);
             foreach (var v in _cells) v.Glow.color = new Color(1f, 0.85f, 0.2f, 0f);
             DrawCells();
         }
@@ -256,10 +270,26 @@ namespace SaqrRoyal.Game
                 v.Glow.color = new Color(1f, 0.85f, 0.2f, hit ? 0.95f : 0f);
             }
             string text = Pirate.WinnerText(r.Win);
-            if (r.Payout > 0) { text += "  •  ربحت " + Coins.Short(r.Payout); Sfx.Play(Sfx.Win); }
+            if (r.Payout > 0)
+            {
+                text += "  •  ربحت " + Coins.Short(r.Payout);
+                Sfx.Play(Sfx.Win);
+                int n = 0;
+                foreach (var kv in r.Bets)
+                {
+                    if (!r.Hits.Contains(kv.Key) && kv.Key != r.Win) continue;
+                    if (!_cellRects.TryGetValue(kv.Key, out var from)) continue;
+                    for (int k = 0; k < 3; k++) Fx.FlyChip(_fxLayer, from.position, _balance.position, kv.Value, n * 0.12f + k * 0.08f, 0.7f);
+                    n++;
+                }
+            }
             else if (r.Staked > 0) Sfx.Play(Sfx.Lose);
             Ui.Set(_banner, text);
             _bannerBox.gameObject.SetActive(true);
+            var big = new List<string>();
+            foreach (var b in r.BigWins) { if (big.Count < 3) big.Add(b.Name + " ربح " + Coins.Short(b.Payout)); }
+            _bigBox.gameObject.SetActive(big.Count > 0);
+            if (big.Count > 0) Ui.Set(_bigText, string.Join("  •  ", big));
             if (r.Chips >= 0 && _buf.Count == 0 && !_inflight) Api.SetChips(r.Chips);
         }
 
@@ -273,6 +303,8 @@ namespace SaqrRoyal.Game
             if (chips < _chip) { App.Toast("ما عندك كوينز كفاية"); return; }
             Put(id, _chip);
             Sfx.Play(Sfx.Chip);
+            int ci = System.Array.IndexOf(Pirate.Chips, _chip);
+            if (ci >= 0 && _cellRects.TryGetValue(id, out var target)) Fx.FlyChip(_fxLayer, _chipButtons[ci].position, target.position, _chip, 0, 0.3f);
             Flush();
         }
 
@@ -359,6 +391,56 @@ namespace SaqrRoyal.Game
             }
         }
 
+        // ---------------------------------------------------------------- results board
+
+        private void BuildBoard(RectTransform root)
+        {
+            _boardModal = Ui.Modal(root, "Board", new Vector2(1500, 760));
+            var panel = (RectTransform)_boardModal.Find("Panel");
+            var t = Ui.Box("Title", panel, new Vector2(0.5f, 1), new Vector2(0, -50), new Vector2(1200, 70));
+            Ui.Label(t, "نتايج اليوم", 48, Ui.Gold, TextAnchor.MiddleCenter, true);
+            _boardGrid = Ui.Box("Grid", panel, new Vector2(0.5f, 1), new Vector2(0, -290), new Vector2(1380, 360));
+            var gbg = _boardGrid.gameObject.AddComponent<Image>();
+            gbg.sprite = Ui.Rounded; gbg.type = Image.Type.Sliced; gbg.color = new Color(1, 1, 1, 0.06f);
+            var c = Ui.Box("Counts", panel, new Vector2(0.5f, 0), new Vector2(0, 190), new Vector2(1380, 110));
+            _boardCounts = Ui.Label(c, "", 28, Ui.Text);
+            Ui.Button(panel, "سكّر", new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(260, 90), () => _boardModal.gameObject.SetActive(false), Ui.Style.Purple, 36);
+            _boardModal.gameObject.SetActive(false);
+        }
+
+        private void OpenBoard()
+        {
+            _boardModal.gameObject.SetActive(true);
+            _boardModal.SetAsLastSibling();
+            DrawBoard();
+            LoadStats();
+        }
+
+        /// <summary>The road as a grid: 6 rows, filled top to bottom, column after column (newest on the right).</summary>
+        private void DrawBoard()
+        {
+            if (_boardGrid == null) return;
+            Ui.Clear(_boardGrid);
+            if (_stats == null) { Ui.Set(_boardCounts, "جاري التحميل…"); return; }
+            const int rows = 6, cols = 24;
+            const float cell = 54f;
+            int n = Mathf.Min(_stats.Road.Count, rows * cols);
+            int start = _stats.Road.Count - n;
+            for (int i = 0; i < n; i++)
+            {
+                string w = _stats.Road[start + i];
+                int col = i / rows, row = i % rows;
+                var dot = Ui.Box("D", _boardGrid, new Vector2(0, 1), new Vector2(36 + col * (cell + 2), -30 - row * (cell + 2)), new Vector2(cell - 6, cell - 6));
+                var img = dot.gameObject.AddComponent<Image>();
+                img.sprite = Ui.Circle;
+                img.color = w == "lady" ? Theme.LadyColor : w == "pirate" ? Theme.PirateColor : Theme.TieColor;
+                Ui.Label(dot, w == "lady" ? "L" : w == "pirate" ? "P" : "T", 26, Color.white, TextAnchor.MiddleCenter, true);
+            }
+            var s = _stats;
+            Ui.Set(_boardCounts, Theme.LadyName + " " + s.Lady + "   •   " + Theme.PirateSide + " " + s.PirateWins + "   •   تعادل " + s.Tie
+                + "   •   زوج آص " + s.AA + "   •   متتاليتين نفس الشكل " + s.SuitedConn + "   •   فول هاوس " + s.FullHouse + "   •   أربعة " + s.Quads);
+        }
+
         private void DrawRoad()
         {
             Ui.Clear(_road);
@@ -374,7 +456,8 @@ namespace SaqrRoyal.Game
                 img.color = w == "lady" ? Theme.LadyColor : w == "pirate" ? Theme.PirateColor : Theme.TieColor;
                 Ui.Label(dot, w == "lady" ? "L" : w == "pirate" ? "P" : "T", 24, Color.white, TextAnchor.MiddleCenter, true);
             }
-            Ui.Set(_counts, "الليدي " + _stats.Lady + "  •  القرصان " + _stats.PirateWins + "  •  تعادل " + _stats.Tie);
+            if (_boardModal != null && _boardModal.gameObject.activeSelf) DrawBoard();
+            Ui.Set(_counts, Theme.LadyName + " " + _stats.Lady + "  •  القرصان " + _stats.PirateWins + "  •  تعادل " + _stats.Tie);
         }
     }
 }

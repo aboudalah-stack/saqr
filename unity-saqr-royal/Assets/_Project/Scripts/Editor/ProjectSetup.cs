@@ -79,6 +79,15 @@ namespace SaqrRoyal.EditorTools
             // Facebook / Google sign-in comes back to the game through saqrroyal://login
             PlayerSettings.iOS.iOSUrlSchemes = new[] { "saqrroyal" };
 
+            ApplyIcon();
+        }
+
+        /// <summary>App icon for every platform, from Assets/_Project/Brand/icon.png (replace the file to change it).</summary>
+        private static void ApplyIcon()
+        {
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Brand/icon.png");
+            if (icon == null) { Debug.LogWarning("Saqr Royal: Assets/_Project/Brand/icon.png not found, using the default icon."); return; }
+            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { icon });
         }
     }
 }

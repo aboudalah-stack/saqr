@@ -98,6 +98,7 @@ namespace SaqrRoyal.Core
         public readonly List<string> Hits = new List<string>();
         public double Staked, Payout, Chips = -1;
         public Dictionary<string, double> Bets = new Dictionary<string, double>();
+        public List<BigWin> BigWins = new List<BigWin>();
 
         public static PirateResult Parse(object json)
         {
@@ -111,6 +112,7 @@ namespace SaqrRoyal.Core
                 Staked = Num(d, "staked"), Payout = Num(d, "payout"), Bets = Pirate.BetsFrom(Get(d, "bets")),
             };
             if (Get(d, "chips") is double c) r.Chips = c;
+            r.BigWins = BigWin.ParseList(Get(d, "bigWins"));
             var h = Arr(Get(d, "hits"));
             if (h != null) foreach (var x in h) if (x is string s) r.Hits.Add(s);
             return r;
@@ -121,13 +123,17 @@ namespace SaqrRoyal.Core
     public sealed class PirateStats
     {
         public readonly List<string> Road = new List<string>();
-        public int Lady, PirateWins, Tie;
+        public int Lady, PirateWins, Tie, AA, SuitedConn, FullHouse, Quads;
 
         public static PirateStats Parse(object json)
         {
             var d = Obj(json);
             if (d == null) return null;
-            var s = new PirateStats { Lady = IntOrNull(d, "lady") ?? 0, PirateWins = IntOrNull(d, "pirate") ?? 0, Tie = IntOrNull(d, "tie") ?? 0 };
+            var s = new PirateStats
+            {
+                Lady = IntOrNull(d, "lady") ?? 0, PirateWins = IntOrNull(d, "pirate") ?? 0, Tie = IntOrNull(d, "tie") ?? 0,
+                AA = IntOrNull(d, "aa") ?? 0, SuitedConn = IntOrNull(d, "sc") ?? 0, FullHouse = IntOrNull(d, "fh") ?? 0, Quads = IntOrNull(d, "q") ?? 0,
+            };
             var r = Arr(Get(d, "road"));
             if (r != null)
                 foreach (var o in r)

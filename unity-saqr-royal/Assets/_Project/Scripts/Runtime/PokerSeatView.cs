@@ -15,8 +15,11 @@ namespace SaqrRoyal.Game
         private RectTransform _winGlow;
 
         public int Seat = -1;
+        public double LastBet;
+        public Vector3 BetPos => _betBox.position;
+        public Vector3 AvatarPos => _avatarBg.transform.position;
 
-        public static PokerSeatView Create(Transform parent, Vector2 pos, Vector2 towardCentre, System.Action onEmptyTap)
+        public static PokerSeatView Create(Transform parent, Vector2 pos, Vector2 towardCentre, System.Action onEmptyTap, System.Action<int> onAvatarTap)
         {
             var v = new PokerSeatView();
             v.Root = Ui.Box("Seat", parent, new Vector2(0.5f, 0.5f), pos, new Vector2(230, 230));
@@ -39,6 +42,7 @@ namespace SaqrRoyal.Game
             v._initial = Ui.Label(av, "", 64, Ui.Text, TextAnchor.MiddleCenter, true);
             v._timer = Ui.Image(av, new Color(0.2f, 1f, 0.4f, 0.95f), Ui.Ring);
             Ui.Stretch((RectTransform)v._timer.transform, -10);
+            Ui.Tap(av, () => onAvatarTap?.Invoke(v.Seat));
             v._timer.type = Image.Type.Filled; v._timer.fillMethod = Image.FillMethod.Radial360; v._timer.fillOrigin = 2; v._timer.fillClockwise = false;
 
             v._c1 = CardView.Create(v._person, new Vector2(0.5f, 0.5f), new Vector2(70, 40), 62);

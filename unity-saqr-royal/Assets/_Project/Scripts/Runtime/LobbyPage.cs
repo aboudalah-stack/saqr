@@ -20,7 +20,8 @@ namespace SaqrRoyal.Game
             var bar = Ui.Box("TopBar", root, new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
             var barBg = bar.gameObject.AddComponent<Image>();
             barBg.color = new Color(0, 0, 0, 0.35f);
-            Ui.Avatar(bar, new Vector2(0, 0.5f), new Vector2(80, 0), 92, "S", Ui.Gold);
+            var av = Ui.Avatar(bar, new Vector2(0, 0.5f), new Vector2(80, 0), 92, "S", Ui.Gold);
+            Ui.Tap(av, () => PlayerCardView.Show(null));
             var nm = Ui.Box("Name", bar, new Vector2(0, 0.5f), new Vector2(330, 16), new Vector2(400, 50));
             _name = Ui.Label(nm, "", 38, Ui.Text, TextAnchor.MiddleLeft, true);
             var vp = Ui.Box("Vip", bar, new Vector2(0, 0.5f), new Vector2(330, -28), new Vector2(400, 40));
@@ -36,12 +37,30 @@ namespace SaqrRoyal.Game
             var bottom = Ui.Box("BottomBar", root, new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1920, 160));
             var bb = bottom.gameObject.AddComponent<Image>();
             bb.color = new Color(0, 0, 0, 0.35f);
-            var daily = Ui.Button(bottom, "الهدية اليومية", new Vector2(0.5f, 0.5f), new Vector2(-480, 0), new Vector2(380, 110), ClaimDaily, Ui.Style.Gold, 36);
-            _dailyLabel = Ui.ButtonLabel(daily);
-            Ui.Button(bottom, "الدولاب", new Vector2(0.5f, 0.5f), new Vector2(-40, 0), new Vector2(380, 110), Spin, Ui.Style.Purple, 36);
-            Ui.Button(bottom, "الترتيب", new Vector2(0.5f, 0.5f), new Vector2(400, 0), new Vector2(380, 110), OpenRanking, Ui.Style.Purple, 36);
+            _dailyLabel = NavIcon(bottom, 0, "الهدية", "\u2666", "icon_gift", ClaimDaily);
+            NavIcon(bottom, 1, "الدولاب", "\u2663", "icon_wheel", WheelView.Show);
+            NavIcon(bottom, 2, "الترتيب", "\u2660", "icon_ranking", OpenRanking);
+            NavIcon(bottom, 3, "بروفايلي", "\u2665", "icon_profile", () => PlayerCardView.Show(null));
+            NavIcon(bottom, 4, "الإعدادات", "\u2022\u2022\u2022", "icon_settings", OpenSettings);
 
             BuildModal(root);
+        }
+
+        /// <summary>A round icon with its name under it, like the bottom bar of Arabic card-game lobbies.</summary>
+        private Text NavIcon(RectTransform bar, int i, string label, string mark, string artName, Action onClick)
+        {
+            var rt = Ui.Box("Nav " + label, bar, new Vector2(0.5f, 0.5f), new Vector2(-640 + i * 320, 8), new Vector2(240, 150));
+            var circle = Ui.Box("Icon", rt, new Vector2(0.5f, 1), new Vector2(0, -50), new Vector2(96, 96));
+            var ring = circle.gameObject.AddComponent<Image>();
+            ring.sprite = Ui.Circle; ring.color = Ui.Gold;
+            var fill = Ui.Image(circle, Ui.Purple, Ui.Circle, false, "Fill");
+            Ui.Stretch((RectTransform)fill.transform, 5);
+            if (!Ui.UseArt(ring, artName)) Ui.Label(circle, mark, 46, Ui.Gold, TextAnchor.MiddleCenter, true);
+            else fill.gameObject.SetActive(false);
+            var l = Ui.Box("Label", rt, new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(240, 44));
+            var text = Ui.Label(l, label, 28, Ui.Text, TextAnchor.MiddleCenter, true);
+            Ui.Tap(rt, onClick);
+            return text;
         }
 
         private void Tile(RectTransform root, Vector2 pos, string title, string sub, Color color, string mark, string artName, Action onClick)
@@ -75,7 +94,7 @@ namespace SaqrRoyal.Game
             Ui.Set(_name, p.DisplayName);
             Ui.Set(_vip, "VIP " + p.Vip + "   ·   المستوى " + p.Level);
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            Ui.Set(_dailyLabel, p.NextDaily > now ? "الهدية بعد " + Mathf.CeilToInt((p.NextDaily - now) / 3600000f) + " ساعة" : "الهدية اليومية");
+            Ui.Set(_dailyLabel, p.NextDaily > now ? "بعد " + Mathf.CeilToInt((p.NextDaily - now) / 3600000f) + " ساعة" : "الهدية");
         }
 
         private void ClaimDaily() => App.Run(async () =>

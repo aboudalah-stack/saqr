@@ -19,6 +19,8 @@ public static class Program
         Run("Pirate: bets are sent in whole thousands", PirateBets);
         Run("Pirate: round result parses", PirateResultParse);
         Run("Pirate: cells match the server keys", PirateCells);
+        Run("Hand names: from high card to straight flush", HandNames);
+        Run("Table: player card, emotes and big wins parse", TableParse);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -129,5 +131,34 @@ public static class Program
         var keys = new HashSet<string> { "lady", "tie", "pirate", "hc", "tp", "tsf", "fh", "q", "su", "co", "pr", "sc", "aa" };
         Eq(keys.Count, Pirate.Cells.Length, "cell count");
         foreach (var c in Pirate.Cells) True(keys.Contains(c.Id), "unknown key " + c.Id);
+    }
+
+    private static List<Card> H(params int[] ids) { var l = new List<Card>(); foreach (var i in ids) l.Add(Card.FromId(i)); return l; }
+    private static int Id(int rank, int suit) => (rank - 2) * 4 + suit;
+
+    private static void HandNames()
+    {
+        Eq(0, PokerHand.Category(H(Id(2, 0), Id(5, 1), Id(9, 2), Id(11, 3), Id(13, 0))), "high card");
+        Eq(1, PokerHand.Category(H(Id(9, 0), Id(9, 1))), "pair from hole cards");
+        Eq(2, PokerHand.Category(H(Id(9, 0), Id(9, 1), Id(4, 2), Id(4, 3), Id(13, 0))), "two pair");
+        Eq(3, PokerHand.Category(H(Id(7, 0), Id(7, 1), Id(7, 2), Id(2, 3), Id(13, 0))), "three of a kind");
+        Eq(4, PokerHand.Category(H(Id(14, 0), Id(2, 1), Id(3, 2), Id(4, 3), Id(5, 0))), "wheel straight");
+        Eq(4, PokerHand.Category(H(Id(10, 0), Id(11, 1), Id(12, 2), Id(13, 3), Id(14, 0), Id(2, 2), Id(2, 3))), "broadway with a pair");
+        Eq(5, PokerHand.Category(H(Id(2, 1), Id(6, 1), Id(9, 1), Id(11, 1), Id(13, 1), Id(13, 0))), "flush");
+        Eq(6, PokerHand.Category(H(Id(8, 0), Id(8, 1), Id(8, 2), Id(3, 0), Id(3, 1))), "full house");
+        Eq(7, PokerHand.Category(H(Id(12, 0), Id(12, 1), Id(12, 2), Id(12, 3), Id(3, 1))), "four of a kind");
+        Eq(8, PokerHand.Category(H(Id(5, 2), Id(6, 2), Id(7, 2), Id(8, 2), Id(9, 2), Id(14, 0))), "straight flush");
+        Eq(-1, PokerHand.Category(new List<Card>()), "no cards");
+    }
+
+    private static void TableParse()
+    {
+        var c = PlayerCard.Parse(MiniJson.Parse(@"{""id"":""abc"",""name"":""Ayman"",""chips"":5000000,""level"":12,""vip"":3,""wins"":40,""rank"":7,""me"":true}"));
+        Eq("Ayman", c.Name, "name"); Eq(12, c.Level, "level"); Eq(7L, c.Rank, "rank"); True(c.Me, "me");
+        var fx = new List<TableFx>();
+        long last = TableFx.ParseSince(MiniJson.Parse(@"{""last"":42,""fx"":[{""id"":41,""from"":3,""to"":null,""kind"":""emote"",""item"":""e13""}]}"), fx, 10);
+        Eq(42L, last, "last id"); Eq(1, fx.Count, "fx count"); Eq(13, fx[0].EmoteIndex, "emote"); Eq(3, fx[0].From, "from seat");
+        var r = PirateResult.Parse(MiniJson.Parse(@"{""id"":5,""win"":""tie"",""bigWins"":[{""id"":""u1"",""name"":""Sami"",""payout"":19000000,""staked"":1000000}]}"));
+        Eq(1, r.BigWins.Count, "big wins"); Eq("Sami", r.BigWins[0].Name, "big winner"); Eq(19000000.0, r.BigWins[0].Payout, "payout");
     }
 }

@@ -31,8 +31,11 @@ namespace SaqrRoyal.Core
     public sealed class SaqrReward
     {
         public double Amount, Chips, Mult = 1;
-        public int SpinsLeft = -1;
+        public int SpinsLeft = -1, Segment = -1, Kicks, Voices;
         public long NextDaily;
+
+        /// <summary>The 12 wheel sections clockwise from the top, as the Saqr server has them.</summary>
+        public static readonly string[] WheelLabels = { "100M", "50M", "30M", "20M", "5 طرد", "10M", "5M", "2M", "1M", "500K", "10 طرد", "10 صوت" };
 
         public static SaqrReward Parse(object json)
         {
@@ -42,6 +45,7 @@ namespace SaqrRoyal.Core
             {
                 Amount = Num(d, "amount", Num(d, "prize")), Chips = Num(d, "chips"), Mult = Num(d, "mult", 1),
                 SpinsLeft = IntOrNull(d, "left") ?? -1, NextDaily = (long)Num(d, "nextDaily"),
+                Segment = IntOrNull(d, "seg") ?? -1, Kicks = IntOrNull(d, "kicks") ?? 0, Voices = IntOrNull(d, "voices") ?? 0,
             };
         }
     }

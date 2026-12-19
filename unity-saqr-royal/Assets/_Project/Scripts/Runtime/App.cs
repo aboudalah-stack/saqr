@@ -29,6 +29,8 @@ namespace SaqrRoyal.Game
     {
         public static App Instance { get; private set; }
         public SaqrApi Api { get; private set; }
+        /// <summary>The main canvas, for pop-ups that show over any page.</summary>
+        public Transform Overlay { get; private set; }
 
         public LoginPage Login;
         public LobbyPage Lobby;
@@ -78,6 +80,7 @@ namespace SaqrRoyal.Game
 
             var canvas = Ui.CreateCanvas("UI", 0);
             canvas.transform.SetParent(transform, false);
+            Overlay = canvas.transform;
             var bg = Ui.Image(canvas.transform, Color.white, Ui.Background, false, "Background");
             bg.type = Image.Type.Simple;
             Ui.UseArt(bg, "background");

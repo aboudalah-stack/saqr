@@ -15,6 +15,7 @@ namespace SaqrRoyal.Game
     ///   poker_table    the Texas table (1560x760, transparent around the oval)
     ///   pirate_table   the Pirate vs Lady background (1920x1080)
     ///   card_back      the back of the cards (100x140)
+    ///   icon_gift, icon_wheel, icon_ranking, icon_profile, icon_settings   the round lobby buttons (96x96)
     /// </summary>
     public static class Theme
     {
@@ -26,6 +27,16 @@ namespace SaqrRoyal.Game
         public static string PirateSub = "جولة كل 30 ثانية مع كل اللاعبين";
         public static string LadyName = "الليدي";
         public static string PirateSide = "القرصان";
+
+        /// <summary>
+        /// The 20 quick messages at the Texas table. Their order must stay the same: the Saqr server sends only
+        /// the number (e0..e19), and the Saqr app shows the same number as an emoji (laugh, love, cool, angry...).
+        /// </summary>
+        public static string[] Emotes =
+        {
+            "ههههه", "حبّيتها", "على رواق", "معصّب", "زعلان", "عم فكّر", "تمام", "برافو", "نار", "نعسان",
+            "مصاري", "يا رب", "يا ويلي", "مبروك", "شاطر", "اتفقنا", "بحبكن", "قوي", "ملل", "بوسة",
+        };
 
         // ---------------------------------------------------------------- colours
         public static Color Night = new Color(0.09f, 0.05f, 0.20f);

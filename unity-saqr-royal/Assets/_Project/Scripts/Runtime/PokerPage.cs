@@ -43,6 +43,14 @@ namespace SaqrRoyal.Game
         private double _buyMin, _buyMax, _buyValue;
         private Button _sitBack;
 
+        private RectTransform _fxLayer, _emotePanel;
+        private Text _handName, _jackpot;
+        private RectTransform _potBox;
+        private float _nextFx;
+        private bool _fxBusy;
+        private long _fxLast = -1;
+        private PokerState _prev;
+
         public override void Build(RectTransform root)
         {
             // felt
@@ -62,6 +70,9 @@ namespace SaqrRoyal.Game
             var pbg = pot.gameObject.AddComponent<Image>();
             pbg.sprite = Ui.Rounded; pbg.type = Image.Type.Sliced; pbg.color = new Color(0, 0, 0, 0.45f);
             _pot = Ui.Label(pot, "", 34, Ui.Gold, TextAnchor.MiddleCenter, true);
+            _potBox = pot;
+            var jp = Ui.Box("Jackpot", _table, new Vector2(0.5f, 0.5f), new Vector2(0, 245), new Vector2(520, 50));
+            _jackpot = Ui.Label(jp, "", 30, new Color(1f, 0.9f, 0.5f), TextAnchor.MiddleCenter, true);
             var status = Ui.Box("Status", _table, new Vector2(0.5f, 0.5f), new Vector2(0, -100), new Vector2(900, 50));
             _status = Ui.Label(status, "", 30, Ui.TextDim);
 
@@ -72,6 +83,10 @@ namespace SaqrRoyal.Game
             _my2 = CardView.Create(root, new Vector2(0.5f, 0), new Vector2(-200, 150), 120);
             _my1.transform.localRotation = Quaternion.Euler(0, 0, 6);
             _my2.transform.localRotation = Quaternion.Euler(0, 0, -6);
+            var hn = Ui.Box("HandName", root, new Vector2(0.5f, 0), new Vector2(-265, 30), new Vector2(300, 46));
+            var hnb = hn.gameObject.AddComponent<Image>();
+            hnb.sprite = Ui.Rounded; hnb.type = Image.Type.Sliced; hnb.color = new Color(0, 0, 0, 0.7f);
+            _handName = Ui.Label(hn, "", 30, Ui.Gold, TextAnchor.MiddleCenter, true);
 
             // top bar
             Ui.Button(root, "خروج", new Vector2(0, 1), new Vector2(110, -55), new Vector2(180, 80), Leave, Ui.Style.Red, 34);
@@ -87,7 +102,13 @@ namespace SaqrRoyal.Game
             _banner = Ui.Label(_bannerBox, "", 38, Ui.Gold, TextAnchor.MiddleCenter, true);
             _bannerBox.gameObject.SetActive(false);
 
+            Ui.Button(root, "رسائل", new Vector2(0, 0), new Vector2(120, 60), new Vector2(200, 84), ToggleEmotes, Ui.Style.Purple, 32);
+            var snd = Ui.Button(root, Sfx.Muted ? "الصوت: لا" : "الصوت: اي", new Vector2(0, 1), new Vector2(110, -150), new Vector2(180, 64), null, Ui.Style.Dark, 26);
+            snd.onClick.AddListener(() => { Sfx.Muted = !Sfx.Muted; Ui.Set(Ui.ButtonLabel(snd), Sfx.Muted ? "الصوت: لا" : "الصوت: اي"); });
+
             BuildActions(root);
+            BuildEmotes(root);
+            _fxLayer = Ui.Fill("FxLayer", root);
             BuildBuyIn(root);
         }
 
@@ -99,15 +120,22 @@ namespace SaqrRoyal.Game
             _raise = Ui.Button(_actions, "زيادة", new Vector2(0, 0.5f), new Vector2(565, 0), new Vector2(220, 100), ToggleRaise, Ui.Style.Gold, 36);
             _allin = Ui.Button(_actions, "كل شي", new Vector2(0, 0.5f), new Vector2(795, 0), new Vector2(220, 100), () => Send("allin", 0), Ui.Style.Purple, 36);
 
-            _raisePanel = Ui.Frame(root, "Raise", new Vector2(1, 0), new Vector2(-360, 290), new Vector2(700, 200));
-            var amt = Ui.Box("Amount", _raisePanel, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(600, 60));
+            _raisePanel = Ui.Frame(root, "Raise", new Vector2(1, 0), new Vector2(-400, 320), new Vector2(780, 270));
+            string[] quick = { "الأقل", "نص المجموع", "المجموع", "كل شي" };
+            float[] frac = { 0f, 0.5f, 1f, -1f };
+            for (int i = 0; i < quick.Length; i++)
+            {
+                float f = frac[i];
+                Ui.Button(_raisePanel, quick[i], new Vector2(0.5f, 0), new Vector2(-285 + i * 190, 55), new Vector2(180, 70), () => QuickRaise(f), Ui.Style.Dark, 26);
+            }
+            var amt = Ui.Box("Amount", _raisePanel, new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(700, 60));
             _raiseAmount = Ui.Label(amt, "", 40, Ui.Gold, TextAnchor.MiddleCenter, true);
-            _raiseSlider = Ui.Slider(_raisePanel, new Vector2(0.5f, 0.5f), new Vector2(-90, -30), new Vector2(460, 60), v =>
+            _raiseSlider = Ui.Slider(_raisePanel, new Vector2(0.5f, 0.5f), new Vector2(-100, 10), new Vector2(500, 60), v =>
             {
                 _raiseValue = Step(_raiseMin + (_raiseMax - _raiseMin) * v, _st != null ? _st.Bb : 1, _raiseMin, _raiseMax);
                 Ui.Set(_raiseAmount, "زيادة لـ " + Coins.Short(_raiseValue));
             });
-            Ui.Button(_raisePanel, "أكّد", new Vector2(1, 0.5f), new Vector2(-95, -30), new Vector2(160, 90), () => { if (_raiseValue >= _raiseMax) Send("allin", 0); else Send("raise", _raiseValue); }, Ui.Style.Green, 36);
+            Ui.Button(_raisePanel, "أكّد", new Vector2(1, 0.5f), new Vector2(-95, 10), new Vector2(160, 84), () => { if (_raiseValue >= _raiseMax) Send("allin", 0); else Send("raise", _raiseValue); }, Ui.Style.Green, 36);
             _raisePanel.gameObject.SetActive(false);
         }
 
@@ -138,7 +166,8 @@ namespace SaqrRoyal.Game
         {
             if (string.IsNullOrEmpty(code)) { App.Toast("ما لقيت طاولة"); return; }
             _code = code;
-            _st = null; _lastHand = -1; _resultHand = -1; _lastBoard = 0; _wasMyTurn = false; _fails = 0; _leaving = false;
+            _st = null; _prev = null; _lastHand = -1; _resultHand = -1; _lastBoard = 0; _wasMyTurn = false; _fails = 0; _leaving = false;
+            _fxLast = -1; _nextFx = 0;
             _winSeats.Clear();
             App.Go(this);
             Draw();
@@ -154,6 +183,8 @@ namespace SaqrRoyal.Game
             _nextPoll = Time.unscaledTime + 0.7f;
             _raisePanel.gameObject.SetActive(false);
             _buyIn.gameObject.SetActive(false);
+            _emotePanel.gameObject.SetActive(false);
+            Ui.Clear(_fxLayer);
         }
 
         public override bool Back() { Leave(); return true; }
@@ -180,6 +211,7 @@ namespace SaqrRoyal.Game
         {
             DrawTimers();
             if (_bannerBox.gameObject.activeSelf && Time.unscaledTime > _winUntil) { _bannerBox.gameObject.SetActive(false); _winSeats.Clear(); }
+            if (_code != null && !_fxBusy && !_leaving && Time.unscaledTime >= _nextFx) PollFx();
             if (_code == null || _polling || _acting || _leaving || Time.unscaledTime < _nextPoll) return;
             _polling = true;
             _nextPoll = Time.unscaledTime + 0.7f;
@@ -207,6 +239,8 @@ namespace SaqrRoyal.Game
             var s = PokerState.Parse(json);
             if (s == null || App.Current != this) return;
             if (!string.IsNullOrEmpty(s.Code) && s.Code != _code) return;
+            Animate(_st, s);
+            _prev = _st;
             _st = s;
             _stAt = Time.unscaledTime;
             if (s.Chips >= 0) Api.SetChips(s.Chips);
@@ -222,6 +256,7 @@ namespace SaqrRoyal.Game
             {
                 _resultHand = s.Result.Hand;
                 ShowResult(s.Result, s.Me);
+                PotToWinners(s.Result);
             }
             Draw();
         }
@@ -277,7 +312,7 @@ namespace SaqrRoyal.Game
                 var pos = new Vector2(Mathf.Cos(ang) * 820f, Mathf.Sin(ang) * 390f + 10f);
                 var toward = -pos.normalized * 170f;
                 toward.y = Mathf.Clamp(toward.y, -150, 150);
-                _seats.Add(PokerSeatView.Create(_seatLayer, pos, toward, OnEmptySeat));
+                _seats.Add(PokerSeatView.Create(_seatLayer, pos, toward, OnEmptySeat, OnAvatar));
             }
         }
 
@@ -325,6 +360,16 @@ namespace SaqrRoyal.Game
                 _my1.ShowCard(mine.Hole[0], true); _my2.ShowCard(mine.Hole[1], true);
                 _my1.SetDim(mine.Folded); _my2.SetDim(mine.Folded);
             }
+
+            _handName.transform.parent.gameObject.SetActive(showMine && !mine.Folded);
+            if (showMine)
+            {
+                var all = new List<Card>(mine.Hole);
+                all.AddRange(s.Board);
+                Ui.Set(_handName, PokerHand.Name(all));
+            }
+            _jackpot.gameObject.SetActive(s != null && s.JackpotPool > 0);
+            if (s != null && s.JackpotPool > 0) Ui.Set(_jackpot, "الجاكبوت " + Coins.Short(s.JackpotPool));
 
             _sitBack.gameObject.SetActive(mine != null && mine.SitOut);
             DrawActions();
@@ -426,6 +471,138 @@ namespace SaqrRoyal.Game
             if (p == null || _st.LeftMs < 0 || _st.TurnMs <= 0) return;
             float fill = Mathf.Clamp01((_st.LeftMs - (Time.unscaledTime - _stAt) * 1000f) / _st.TurnMs);
             _seats[k].Show(_st, p, p.Me, _winSeats.Contains(seat), fill);
+        }
+
+        // ---------------------------------------------------------------- chips moving
+
+        private PokerSeatView ViewOf(PokerState s, int seat)
+        {
+            int n = _seats.Count;
+            if (seat < 0 || seat >= n) return null;
+            int me = s?.Me ?? -1;
+            return _seats[me >= 0 ? (seat - me + n) % n : seat];
+        }
+
+        /// <summary>Chips go from a player to the table when they bet, and from the bets to the pot when a street ends.</summary>
+        private void Animate(PokerState old, PokerState now)
+        {
+            if (old == null || now == null || old.HandNo != now.HandNo || old.Me != now.Me) return;
+            bool collected = now.Board.Count > old.Board.Count || (old.Live && !now.Live);
+            var pot = _potBox.position;
+            foreach (var p in now.Players)
+            {
+                var o = old.SeatAt(p.Seat);
+                var v = ViewOf(now, p.Seat);
+                if (o == null || v == null) continue;
+                if (p.Bet > o.Bet) Fx.FlyChip(_fxLayer, v.AvatarPos, v.BetPos, p.Bet - o.Bet);
+                else if (collected && o.Bet > 0) Fx.FlyChip(_fxLayer, v.BetPos, pot, o.Bet, 0, 0.5f);
+            }
+        }
+
+        private void PotToWinners(PokerResult r)
+        {
+            var pot = _potBox.position;
+            int i = 0;
+            foreach (var w in r.Winners)
+            {
+                var v = ViewOf(_st, w.Seat);
+                if (v == null) continue;
+                for (int k = 0; k < 4; k++) Fx.FlyChip(_fxLayer, pot, v.AvatarPos, w.Amount, 0.25f + i * 0.15f + k * 0.07f, 0.6f);
+                i++;
+            }
+        }
+
+        // ---------------------------------------------------------------- raise shortcuts
+
+        private void QuickRaise(float frac)
+        {
+            if (_st == null) return;
+            double v = frac < 0 ? _raiseMax : frac == 0 ? _raiseMin : _st.CurBet + System.Math.Max(_st.MinRaise, _st.Pot * frac);
+            v = Step(v, _st.Bb > 0 ? _st.Bb : 1, _raiseMin, _raiseMax);
+            if (frac < 0) v = _raiseMax;
+            _raiseSlider.SetValueWithoutNotify(_raiseMax > _raiseMin ? (float)((v - _raiseMin) / (_raiseMax - _raiseMin)) : 1f);
+            _raiseValue = v;
+            Ui.Set(_raiseAmount, v >= _raiseMax ? "كل شي " + Coins.Short(v) : "زيادة لـ " + Coins.Short(v));
+        }
+
+        // ---------------------------------------------------------------- quick messages and player cards
+
+        private void BuildEmotes(RectTransform root)
+        {
+            _emotePanel = Ui.Frame(root, "Emotes", new Vector2(0, 0), new Vector2(470, 330), new Vector2(880, 420));
+            var e = Theme.Emotes;
+            for (int i = 0; i < e.Length; i++)
+            {
+                int idx = i;
+                int col = i % 4, row = i / 4;
+                Ui.Button(_emotePanel, e[i], new Vector2(0, 1), new Vector2(115 + col * 216, -50 - row * 78), new Vector2(206, 70), () => SendEmote(idx), Ui.Style.Dark, 28);
+            }
+            _emotePanel.gameObject.SetActive(false);
+        }
+
+        private void ToggleEmotes()
+        {
+            bool on = !_emotePanel.gameObject.activeSelf;
+            _emotePanel.gameObject.SetActive(on);
+            if (on) _emotePanel.SetAsLastSibling();
+        }
+
+        private void SendEmote(int i)
+        {
+            _emotePanel.gameObject.SetActive(false);
+            if (_st == null || _st.Me < 0) { App.Toast("اقعد عالطاولة لتبعت رسائل"); return; }
+            var a = Args("p_code", _code);
+            a["p_kind"] = "emote";
+            a["p_item"] = "e" + i;
+            a["p_to"] = null;
+            a["p_count"] = 1;
+            App.Run(async () =>
+            {
+                var d = MiniJson.Obj(await Api.Rpc("pt_fx_send", a));
+                if (MiniJson.Get(d, "id") is double id) _shownFx.Add((long)id);
+                ShowEmote(_st.Me, i);
+            });
+        }
+
+        private readonly HashSet<long> _shownFx = new HashSet<long>();
+
+        private async void PollFx()
+        {
+            _fxBusy = true;
+            _nextFx = Time.unscaledTime + 1.5f;
+            try
+            {
+                var a = Args("p_code", _code);
+                a["p_after"] = _fxLast;
+                var list = new List<TableFx>();
+                bool first = _fxLast < 0;
+                _fxLast = TableFx.ParseSince(await Api.Rpc("pt_fx_since", a), list, _fxLast);
+                if (first || App.Current != this) return;
+                foreach (var f in list)
+                {
+                    if (!_shownFx.Add(f.Id)) continue;
+                    if (f.EmoteIndex >= 0) ShowEmote(f.From, f.EmoteIndex);
+                }
+            }
+            catch (System.Exception) { }
+            finally { _fxBusy = false; }
+        }
+
+        private void ShowEmote(int seat, int index)
+        {
+            var e = Theme.Emotes;
+            if (index < 0 || index >= e.Length) return;
+            var v = ViewOf(_st, seat);
+            if (v == null) return;
+            Fx.Bubble(_fxLayer, v.AvatarPos + new Vector3(0, 110, 0) * _fxLayer.lossyScale.y, e[index], new Color(0.45f, 0.15f, 0.65f, 0.95f));
+        }
+
+        private void OnAvatar(int seat)
+        {
+            var p = _st?.SeatAt(seat);
+            if (p == null) return;
+            if (p.Bot || string.IsNullOrEmpty(p.Uid)) { App.Toast(p.Name); return; }
+            PlayerCardView.Show(p.Uid);
         }
 
         /// <summary>Rounds an amount to a tidy step inside [min, max].</summary>
