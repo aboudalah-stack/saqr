@@ -1,0 +1,14 @@
+{
+    "name": "SaqrRoyal.Editor",
+    "rootNamespace": "SaqrRoyal.EditorTools",
+    "references": ["SaqrRoyal.Core", "SaqrRoyal.Game"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
