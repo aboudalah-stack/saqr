@@ -1,6 +1,9 @@
 package com.saqr.web;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
@@ -74,6 +77,18 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() { public void run() {
           setRequestedOrientation("portrait".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         }});
+      }
+      // the game's paste buttons read the phone's clipboard here (WebView has no clipboard reading of its own)
+      @JavascriptInterface
+      public String paste() {
+        try {
+          ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+          if (cm == null || !cm.hasPrimaryClip()) return "";
+          ClipData c = cm.getPrimaryClip();
+          if (c == null || c.getItemCount() == 0) return "";
+          CharSequence t = c.getItemAt(0).coerceToText(MainActivity.this);
+          return t == null ? "" : t.toString();
+        } catch (Exception e) { return ""; }
       }
     }, "SaqrNative");
     setContentView(web);
