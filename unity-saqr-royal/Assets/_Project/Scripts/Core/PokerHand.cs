@@ -51,6 +51,40 @@ namespace SaqrRoyal.Core
             return false;
         }
 
+        /// <summary>Which of these cards (up to 7) make the best five-card hand: true for each card used.</summary>
+        public static bool[] BestFive(IList<Card> cards)
+        {
+            int n = cards?.Count ?? 0;
+            var used = new bool[n];
+            if (n <= 5) { for (int i = 0; i < n; i++) used[i] = true; return used; }
+            long best = -1; int bestMask = 0;
+            for (int m = 0; m < (1 << n); m++)
+            {
+                if (Bits(m) != 5) continue;
+                var five = new List<Card>(5);
+                for (int i = 0; i < n; i++) if ((m & (1 << i)) != 0) five.Add(cards[i]);
+                long sc = Score(five);
+                if (sc > best) { best = sc; bestMask = m; }
+            }
+            for (int i = 0; i < n; i++) used[i] = (bestMask & (1 << i)) != 0;
+            return used;
+        }
+
+        private static int Bits(int m) { int c = 0; while (m != 0) { c += m & 1; m >>= 1; } return c; }
+
+        /// <summary>Category first, then the ranks by how many of each and how high.</summary>
+        private static long Score(List<Card> five)
+        {
+            var cnt = new int[15];
+            foreach (var c in five) cnt[c.Rank]++;
+            var ranks = new List<int>();
+            for (int r = 14; r >= 2; r--) if (cnt[r] > 0) ranks.Add(r);
+            ranks.Sort((a, b) => cnt[b] != cnt[a] ? cnt[b].CompareTo(cnt[a]) : b.CompareTo(a));
+            long sc = Category(five);
+            for (int i = 0; i < 5; i++) sc = sc * 15 + (i < ranks.Count ? ranks[i] : 0);
+            return sc;
+        }
+
         public static string Name(IList<Card> cards) => Pirate.CategoryText(Category(cards));
     }
 }

@@ -54,7 +54,9 @@ public static class Program
     {
         Eq("0", Coins.Short(0), "0");
         Eq("999", Coins.Short(999), "999");
-        Eq("1.5K", Coins.Short(1500), "1500");
+        Eq("1500", Coins.Short(1500), "1500");
+        Eq("14.05M", Coins.Short(14056000), "14.05M");
+        Eq("653.45K", Coins.Short(653450), "653.45K");
         Eq("3.4M", Coins.Short(3400000), "3.4M");
         Eq("25.3M", Coins.Short(25300000), "25.3M");
         Eq("2B", Coins.Short(2000000000), "2B");

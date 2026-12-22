@@ -6,7 +6,7 @@ namespace SaqrRoyal.Core
     /// <summary>The player's Saqr account summary (rpc "me").</summary>
     public sealed class SaqrProfile
     {
-        public string Name = "", Code = "";
+        public string Name = "", Code = "", Avatar;
         public double Chips;
         public int Vip, Level = 1;
         public double VipPoints;
@@ -18,7 +18,7 @@ namespace SaqrRoyal.Core
             if (d == null) return null;
             return new SaqrProfile
             {
-                Name = Str(d, "name") ?? "", Code = Str(d, "code") ?? "",
+                Name = Str(d, "name") ?? "", Code = Str(d, "code") ?? "", Avatar = Str(d, "avatar"),
                 Chips = Num(d, "chips"), Vip = IntOrNull(d, "vip") ?? 0, Level = IntOrNull(d, "level") ?? 1,
                 VipPoints = Num(d, "vipPoints"), NextDaily = (long)Num(d, "nextDaily"),
             };

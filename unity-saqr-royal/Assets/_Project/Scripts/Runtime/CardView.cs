@@ -29,6 +29,7 @@ namespace SaqrRoyal.Game
             if (Ui.UseArt(v._back, "card_back")) inner.gameObject.SetActive(false);
 
             v._face = Ui.Image(rt, Color.white, Ui.Rounded, false, "Face");
+            Ui.UseArt(v._face, "card_face");
             v._rank = Ui.Label(v._face.transform, "", (int)(width * 0.36f), Color.black, TextAnchor.UpperLeft, true);
             Ui.Stretch((RectTransform)v._rank.transform, width * 0.08f);
             v._rank.GetComponent<Shadow>().enabled = false;

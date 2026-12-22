@@ -16,7 +16,7 @@ namespace SaqrRoyal.Game
             public PirateCell Cell;
             public Image Glow, Bg;
             public Text Bet, Total;
-            public RectTransform BetBox;
+            public RectTransform BetBox, Win;
         }
 
         private sealed class SeatView
@@ -47,7 +47,9 @@ namespace SaqrRoyal.Game
         private readonly CardView[] _lady = new CardView[2], _pirate = new CardView[2], _board = new CardView[5];
         private Text _phase, _ladyCat, _pirateCat, _banner, _timer, _online;
         private RectTransform _bannerBox, _road, _fxLayer, _balance, _boardModal, _boardGrid, _bigBox, _timerBox;
-        private Text _bigText, _boardCounts;
+        private Text _bigText, _boardCounts, _nextText, _bigWinAmount, _bigWinLetter;
+        private RectTransform _nextBox, _vs, _bigWin;
+        private Image _bigWinPic;
         private readonly Dictionary<string, RectTransform> _cellRects = new Dictionary<string, RectTransform>();
         private readonly List<CellView> _cells = new List<CellView>();
         private readonly List<RectTransform> _chipButtons = new List<RectTransform>();
@@ -148,6 +150,35 @@ namespace SaqrRoyal.Game
             bgb.sprite = Ui.Rounded; bgb.type = Image.Type.Sliced; bgb.color = new Color(0, 0, 0, 0.6f);
             _bigText = Ui.Label(_bigBox, "", 28, Ui.Gold, TextAnchor.MiddleCenter, true);
             _bigBox.gameObject.SetActive(false);
+
+            // "next round" countdown bar, round start banner and BIG WIN
+            _nextBox = Ui.Box("Next", root, new Vector2(0.5f, 0.5f), new Vector2(0, 190), new Vector2(560, 78));
+            var nb = _nextBox.gameObject.AddComponent<Image>();
+            nb.sprite = Ui.Rounded; nb.type = Image.Type.Sliced; nb.color = new Color(0.72f, 0.33f, 0.08f, 0.95f);
+            _nextText = Ui.Label(_nextBox, "", 40, Color.white, TextAnchor.MiddleCenter, true);
+            _nextBox.gameObject.SetActive(false);
+
+            _vs = Ui.Box("RoundStart", root, new Vector2(0.5f, 0.5f), new Vector2(0, 60), new Vector2(1200, 420));
+            var vi = _vs.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(vi, "pr_vs")) { vi.sprite = Ui.Rounded; vi.color = new Color(0.3f, 0.1f, 0.3f, 0.9f); }
+            vi.raycastTarget = false;
+            var vt = Ui.Box("T", _vs, new Vector2(0.5f, 0), new Vector2(0, -10), new Vector2(800, 90));
+            GoldText.Apply(Ui.Label(vt, "بدأت الجولة، راهن هلق", 56, Ui.Gold, TextAnchor.MiddleCenter, true));
+            _vs.gameObject.SetActive(false);
+
+            _bigWin = Ui.Box("BigWin", root, new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1000, 600));
+            var bwi = _bigWin.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(bwi, "pr_bigwin")) { bwi.sprite = Ui.Rounded; bwi.color = new Color(0.7f, 0.08f, 0.1f, 0.95f); }
+            bwi.raycastTarget = false;
+            var pm = Ui.Box("Pic", _bigWin, new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(150, 150));
+            var pmi = pm.gameObject.AddComponent<Image>(); pmi.sprite = Ui.Circle; pmi.color = Ui.Gold;
+            pm.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            _bigWinLetter = Ui.Label(pm, "", 80, new Color(0.5f, 0.2f, 0.05f), TextAnchor.MiddleCenter, true);
+            _bigWinPic = Ui.Image(pm, Color.white, null, false, "Photo");
+            _bigWinPic.gameObject.SetActive(false);
+            var am = Ui.Box("Amount", _bigWin, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(900, 100));
+            _bigWinAmount = GoldText.Apply(Ui.Label(am, "", 78, Ui.Gold, TextAnchor.MiddleCenter, true));
+            _bigWin.gameObject.SetActive(false);
 
             _fxLayer = Ui.Fill("FxLayer", root);
             BuildBoard(root);
@@ -255,6 +286,14 @@ namespace SaqrRoyal.Game
             bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0.25f, 0.14f, 0.04f, 0.85f);
             v.Bet = Ui.Label(v.BetBox, "", 28, Color.white, TextAnchor.MiddleCenter, true);
             v.BetBox.gameObject.SetActive(false);
+            v.Win = Ui.Box("Win", rt, new Vector2(0.5f, 0.5f), new Vector2(0, 6), new Vector2(Mathf.Min(200, size.x * 0.6f), Mathf.Min(166, size.x * 0.5f)));
+            var wi = v.Win.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(wi, "pr_win")) { wi.sprite = Ui.Circle; wi.color = new Color(1f, 0.8f, 0.2f, 0.8f); }
+            wi.raycastTarget = false;
+            var wl = Ui.Box("WinText", v.Win, new Vector2(0.5f, 0), new Vector2(0, 14), new Vector2(200, 50));
+            GoldText.Apply(Ui.Label(wl, "الفوز", 40, Ui.Gold, TextAnchor.MiddleCenter, true));
+            v.Win.gameObject.AddComponent<Pulse>();
+            v.Win.gameObject.SetActive(false);
             Ui.Tap(rt, () => AddBet(cell.Id));
             _cells.Add(v);
             _cellRects[cell.Id] = rt;
@@ -318,9 +357,12 @@ namespace SaqrRoyal.Game
             }
             else
             {
-                Ui.Set(_phase, phase == PiratePhase.Show ? "كشف الورق" : "الجولة الجاي بعد " + secs);
+                Ui.Set(_phase, phase == PiratePhase.Show ? "كشف الورق" : "");
                 _phase.color = Ui.Gold;
                 _timerBox.gameObject.SetActive(false);
+                bool wait = phase == PiratePhase.Wait;
+                if (wait) { _bannerBox.gameObject.SetActive(false); Ui.Set(_nextText, "ستبدأ اللعبة فوراً : " + secs); }
+                _nextBox.gameObject.SetActive(wait);
             }
             _lastSecond = secs;
             _repeat.interactable = phase == PiratePhase.Bet && _bets.Count == 0 && _lastBets.Count > 0;
@@ -364,6 +406,7 @@ namespace SaqrRoyal.Game
         private void Roll()
         {
             if (_round >= 0 && _bets.Count > 0) _lastBets = new Dictionary<string, double>(_bets);
+            bool newRound = _round >= 0;
             _round = Pirate.Round(Api.ServerNow);
             _bets.Clear(); _buf.Clear();
             _res = null; _resRound = -1; _revealStep = -1; _settleTries = 0; _nextSettle = 0;
@@ -377,7 +420,12 @@ namespace SaqrRoyal.Game
             _pirateCat.transform.parent.gameObject.SetActive(false);
             _bannerBox.gameObject.SetActive(false);
             _bigBox.gameObject.SetActive(false);
-            foreach (var v in _cells) v.Glow.color = new Color(1f, 0.85f, 0.2f, 0f);
+            foreach (var v in _cells) { v.Glow.color = new Color(1f, 0.85f, 0.2f, 0f); v.Win.gameObject.SetActive(false); }
+            foreach (var c in _lady) c.SetDim(false);
+            foreach (var c in _pirate) c.SetDim(false);
+            foreach (var c in _board) c.SetDim(false);
+            if (_nextBox != null) _nextBox.gameObject.SetActive(false);
+            if (newRound && Pirate.InRound(Api.ServerNow) < 3000) { PopShow.Show(_vs.gameObject, 1.1f); Sfx.Play(Sfx.Card, 0.7f); }
             DrawCells();
         }
 
@@ -427,13 +475,16 @@ namespace SaqrRoyal.Game
             foreach (var v in _cells)
             {
                 bool hit = r.Hits.Contains(v.Cell.Id) || v.Cell.Id == r.Win;
-                v.Glow.color = new Color(1f, 0.85f, 0.2f, hit ? 0.95f : 0f);
+                v.Glow.color = new Color(1f, 0.85f, 0.2f, hit ? 0.55f : 0f);
+                v.Win.gameObject.SetActive(hit);
             }
+            DimLosingCards(r);
             string text = Pirate.WinnerText(r.Win);
             if (r.Payout > 0)
             {
                 text += "  •  ربحت " + Coins.Short(r.Payout);
                 Sfx.Play(Sfx.Win);
+                if (r.Payout >= 3 * System.Math.Max(1, r.Staked)) ShowBigWin(r.Payout);
                 int n = 0;
                 foreach (var kv in r.Bets)
                 {
@@ -451,6 +502,31 @@ namespace SaqrRoyal.Game
             _bigBox.gameObject.SetActive(big.Count > 0);
             if (big.Count > 0) Ui.Set(_bigText, string.Join("  •  ", big));
             if (r.Chips >= 0 && _buf.Count == 0 && !_inflight) Api.SetChips(r.Chips);
+        }
+
+        /// <summary>Like JoPoker: the cards that are not in the winning hand turn grey.</summary>
+        private void DimLosingCards(PirateResult r)
+        {
+            bool ladyWins = r.Win != "pirate";
+            var hole = ladyWins ? r.Lady : r.PirateCards;
+            var seven = new List<Card>(hole);
+            seven.AddRange(r.Board);
+            var used = PokerHand.BestFive(seven);
+            var mine = ladyWins ? _lady : _pirate;
+            var other = ladyWins ? _pirate : _lady;
+            for (int i = 0; i < mine.Length && i < used.Length; i++) mine[i].SetDim(!used[i]);
+            if (r.Win != "tie") foreach (var c in other) c.SetDim(true);
+            for (int i = 0; i < _board.Length && hole.Count + i < used.Length; i++) _board[i].SetDim(!used[hole.Count + i]);
+        }
+
+        private void ShowBigWin(double amount)
+        {
+            var p = Api.Profile;
+            string name = p?.Name ?? "";
+            Ui.Set(_bigWinLetter, name.Length > 0 ? name.Substring(0, 1) : "S");
+            WebPics.Load(_bigWinPic, p?.Avatar);
+            _bigWinAmount.text = "+" + amount.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+            PopShow.Show(_bigWin.gameObject, 2.6f);
         }
 
         // ---------------------------------------------------------------- betting
