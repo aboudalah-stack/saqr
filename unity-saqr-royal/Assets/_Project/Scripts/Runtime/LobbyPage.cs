@@ -20,6 +20,7 @@ namespace SaqrRoyal.Game
             var bar = Ui.Box("TopBar", root, new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
             var barBg = bar.gameObject.AddComponent<Image>();
             barBg.color = new Color(0, 0, 0, 0.35f);
+            Ui.UseArt(barBg, "bar_top");
             var av = Ui.Avatar(bar, new Vector2(0, 0.5f), new Vector2(80, 0), 92, "S", Ui.Gold);
             Ui.Tap(av, () => PlayerCardView.Show(null));
             var nm = Ui.Box("Name", bar, new Vector2(0, 0.5f), new Vector2(330, 16), new Vector2(400, 50));
@@ -27,7 +28,7 @@ namespace SaqrRoyal.Game
             var vp = Ui.Box("Vip", bar, new Vector2(0, 0.5f), new Vector2(330, -28), new Vector2(400, 40));
             _vip = Ui.Label(vp, "", 28, Ui.Gold, TextAnchor.MiddleLeft);
             BalanceLabel.Create(bar, new Vector2(0.5f, 0.5f), new Vector2(0, 0), ClaimDaily);
-            Ui.Button(bar, "الإعدادات", new Vector2(1, 0.5f), new Vector2(-130, 0), new Vector2(220, 80), OpenSettings, Ui.Style.Purple, 32);
+            Ui.Button(bar, "الإعدادات", new Vector2(1, 0.5f), new Vector2(-130, 0), new Vector2(220, 80), OpenSettings, Ui.Style.Gold, 32);
 
             // game tiles
             Tile(root, new Vector2(-400, 40), Theme.PokerName, Theme.PokerSub, Theme.PokerTile, "\u2660\u2665", "tile_poker", () => App.OpenSaqrTable("poker"));
@@ -37,6 +38,7 @@ namespace SaqrRoyal.Game
             var bottom = Ui.Box("BottomBar", root, new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1920, 160));
             var bb = bottom.gameObject.AddComponent<Image>();
             bb.color = new Color(0, 0, 0, 0.35f);
+            Ui.UseArt(bb, "bar_bottom");
             _dailyLabel = NavIcon(bottom, 0, "الهدية", "\u2666", "icon_gift", ClaimDaily);
             NavIcon(bottom, 1, "الدولاب", "\u2663", "icon_wheel", WheelView.Show);
             NavIcon(bottom, 2, "الترتيب", "\u2660", "icon_ranking", OpenRanking);
