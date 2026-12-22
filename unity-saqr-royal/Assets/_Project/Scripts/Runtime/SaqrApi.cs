@@ -112,8 +112,27 @@ namespace SaqrRoyal.Game
             SessionChanged?.Invoke();
         }
 
+        /// <summary>True while a Saqr table is open in the web view: that page owns the session then, so no token refresh here.</summary>
+        public bool Paused;
+
+        /// <summary>Fresh tokens for the Saqr table web view (same account, no second sign-in).</summary>
+        public async Task<string[]> TokensForWeb()
+        {
+            if (Now() > ExpiresAt - 600) ExpiresAt = 0;
+            string access = await Token();
+            return new[] { access, RefreshToken };
+        }
+
+        /// <summary>Takes back the session from the web view (its refresh token replaced ours).</summary>
+        public void AdoptSession(string access, string refresh, long expiresAt)
+        {
+            if (string.IsNullOrEmpty(access) || string.IsNullOrEmpty(refresh)) return;
+            SetSession(access, refresh, expiresAt > 0 ? expiresAt : Now() + 3000, SubjectOf(access));
+        }
+
         private async Task<string> Token()
         {
+            while (Paused) await Task.Delay(300);
             if (!SignedIn) throw new SaqrException("سجّل الدخول أولاً", 401);
             if (string.IsNullOrEmpty(AccessToken) || Now() > ExpiresAt - 60)
             {

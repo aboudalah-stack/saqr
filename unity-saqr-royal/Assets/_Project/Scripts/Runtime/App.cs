@@ -127,7 +127,7 @@ namespace SaqrRoyal.Game
         {
             _current?.Tick();
             if (_toast != null && _toast.gameObject.activeSelf && Time.unscaledTime > _toastUntil) _toast.gameObject.SetActive(false);
-            if (Input.GetKeyDown(KeyCode.Escape) && _current != null && !_current.Back() && _current != Lobby && _current != Login) Go(Lobby);
+            if (!WebOpen && Input.GetKeyDown(KeyCode.Escape) && _current != null && !_current.Back() && _current != Lobby && _current != Login) Go(Lobby);
         }
 
         // ---------------------------------------------------------------- sign-in
@@ -146,6 +146,53 @@ namespace SaqrRoyal.Game
                 Go(Lobby);
             }
             finally { ShowBusy(false); }
+        }
+
+        // ---------------------------------------------------------------- Saqr tables (web view)
+
+        /// <summary>The Saqr web game that shows the Pirate and Texas tables, same as in the Saqr app.</summary>
+        public const string SaqrWebUrl = "https://aboudalah-stack.github.io/saqr/web/";
+        public bool WebOpen { get; private set; }
+
+        /// <summary>Opens Saqr's own Pirate ("pirate") or Texas ("poker") table, signed in with this account.</summary>
+        public void OpenSaqrTable(string game) => Run(async () =>
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (WebOpen) return;
+            ShowBusy(true);
+            try
+            {
+                var t = await Api.TokensForWeb();
+                string url = SaqrWebUrl + "#royal=" + game + "&ra=" + Uri.EscapeDataString(t[0]) + "&rr=" + Uri.EscapeDataString(t[1]);
+                WebOpen = true;
+                Api.Paused = true;
+                _current?.OnHide();
+                using (var c = new AndroidJavaClass("com.saqr.royal.web.RoyalWeb")) c.CallStatic("open", url);
+            }
+            catch { WebOpen = false; Api.Paused = false; _current?.OnShow(); throw; }
+            finally { ShowBusy(false); }
+#else
+            // In the editor there is no web view: use the Unity tables.
+            Go(game == "pirate" ? (Page)PirateTable : Rooms);
+            await Task.CompletedTask;
+#endif
+        });
+
+        /// <summary>Called from RoyalWeb.java when the player leaves the Saqr table.</summary>
+        public void OnWebClosed(string session)
+        {
+            WebOpen = false;
+            if (!string.IsNullOrEmpty(session))
+            {
+                try
+                {
+                    var d = MiniJson.Obj(MiniJson.Parse(session));
+                    Api.AdoptSession(MiniJson.Str(d, "access_token"), MiniJson.Str(d, "refresh_token"), (long)MiniJson.Num(d, "expires_at"));
+                }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            Api.Paused = false;
+            if (_current == Lobby) Lobby.OnShow(); else Go(Lobby);
         }
 
         public void SignOut()
