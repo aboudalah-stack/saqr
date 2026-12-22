@@ -86,6 +86,7 @@ namespace SaqrRoyal.Game
         public override void OnShow()
         {
             Refresh();
+            Updater.CheckOnce(App.Overlay);
             App.Run(async () => { await Api.RefreshProfile(); Refresh(); });
         }
 
