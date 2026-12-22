@@ -16,12 +16,13 @@ namespace SaqrRoyal.Game
             if (img == null || string.IsNullOrEmpty(url) || !url.StartsWith("http")) return;
             if (!Cache.TryGetValue(url, out var s))
             {
-                using (var r = UnityWebRequestTexture.GetTexture(url))
+                using (var r = UnityWebRequest.Get(url))
                 {
                     var op = r.SendWebRequest();
                     while (!op.isDone) await Task.Yield();
                     if (r.result != UnityWebRequest.Result.Success) return;
-                    var tex = DownloadHandlerTexture.GetContent(r);
+                    var tex = new Texture2D(2, 2);
+                    if (!tex.LoadImage(r.downloadHandler.data)) return;
                     s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100);
                     Cache[url] = s;
                 }
