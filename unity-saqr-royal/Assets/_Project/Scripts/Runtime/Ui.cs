@@ -228,8 +228,13 @@ namespace SaqrRoyal.Game
             var rt = Box("Chip", parent, anchor, pos, new Vector2(size, size));
             var outer = rt.gameObject.AddComponent<Image>();
             outer.sprite = Circle; outer.color = ChipColor(value);
-            var ring = Image(rt, new Color(1, 1, 1, 0.85f), Ring);
-            Stretch((RectTransform)ring.transform, size * 0.12f);
+            var edge = Theme.Art("chip_edge");
+            if (edge != null) Image(rt, Color.white, edge, false, "Edge");
+            else
+            {
+                var ring = Image(rt, new Color(1, 1, 1, 0.85f), Ring);
+                Stretch((RectTransform)ring.transform, size * 0.12f);
+            }
             Label(rt, Coins.Short(value), (int)(size * 0.30f), Color.white, TextAnchor.MiddleCenter, true);
             return rt;
         }

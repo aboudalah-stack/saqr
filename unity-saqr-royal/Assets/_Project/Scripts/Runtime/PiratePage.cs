@@ -15,15 +15,25 @@ namespace SaqrRoyal.Game
         {
             public PirateCell Cell;
             public Image Glow, Bg;
-            public Text Bet;
+            public Text Bet, Total;
             public RectTransform BetBox;
+        }
+
+        private sealed class SeatView
+        {
+            public RectTransform Root;
+            public Image Pic;
+            public Text Letter, Chips;
+            public string Avatar;
         }
 
         private long _round = -1;
         private Dictionary<string, double> _bets = new Dictionary<string, double>();
         private Dictionary<string, double> _buf = new Dictionary<string, double>();
         private Dictionary<string, double> _lastBets = new Dictionary<string, double>();
-        private bool _inflight;
+        private Dictionary<string, double> _totals = new Dictionary<string, double>();
+        private bool _inflight, _liveBusy;
+        private float _nextLive;
         private PirateResult _res;
         private long _resRound = -1;
         private bool _settling;
@@ -35,71 +45,107 @@ namespace SaqrRoyal.Game
         private PirateStats _stats;
 
         private readonly CardView[] _lady = new CardView[2], _pirate = new CardView[2], _board = new CardView[5];
-        private Text _phase, _ladyCat, _pirateCat, _banner, _counts;
-        private RectTransform _bannerBox, _road, _fxLayer, _balance, _boardModal, _boardGrid, _bigBox;
+        private Text _phase, _ladyCat, _pirateCat, _banner, _timer, _online;
+        private RectTransform _bannerBox, _road, _fxLayer, _balance, _boardModal, _boardGrid, _bigBox, _timerBox;
         private Text _bigText, _boardCounts;
         private readonly Dictionary<string, RectTransform> _cellRects = new Dictionary<string, RectTransform>();
         private readonly List<CellView> _cells = new List<CellView>();
         private readonly List<RectTransform> _chipButtons = new List<RectTransform>();
+        private readonly List<SeatView> _seats = new List<SeatView>();
         private Button _repeat;
+
+        private static readonly Color Brown = new Color(0.45f, 0.27f, 0.10f);
+        private static readonly Color BrownFaint = new Color(0.45f, 0.27f, 0.10f, 0.45f);
+        private const float ChipStep = 106f;
 
         public override void Build(RectTransform root)
         {
-            var felt = Ui.Image(root, new Color(0.03f, 0.25f, 0.20f, 0.55f), null, false, "Felt");
-            felt.transform.SetAsFirstSibling();
-            Ui.UseArt(felt, "pirate_table");
+            // ship deck behind everything
+            var deck = Ui.Image(root, new Color(0.35f, 0.22f, 0.10f), null, false, "Deck");
+            deck.transform.SetAsFirstSibling();
+            Ui.UseArt(deck, "pirate_table");
 
-            // top bar
-            var bar = Ui.Box("TopBar", root, new Vector2(0.5f, 1), new Vector2(0, -55), new Vector2(1920, 110));
-            bar.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.35f);
-            Ui.Button(bar, "رجوع", new Vector2(0, 0.5f), new Vector2(110, 0), new Vector2(180, 80), () => App.Go(App.Lobby), Ui.Style.Purple, 34);
-            var t = Ui.Box("Title", bar, new Vector2(0.5f, 0.5f), new Vector2(-330, 0), new Vector2(560, 90));
-            Ui.Label(t, Theme.PirateName, 50, Ui.Gold, TextAnchor.MiddleCenter, true);
-            var ph = Ui.Box("Phase", bar, new Vector2(0.5f, 0.5f), new Vector2(250, 0), new Vector2(560, 80));
-            var phb = ph.gameObject.AddComponent<Image>();
-            phb.sprite = Ui.Rounded; phb.type = Image.Type.Sliced; phb.color = new Color(0, 0, 0, 0.5f);
-            _phase = Ui.Label(ph, "", 38, Ui.Text, TextAnchor.MiddleCenter, true);
-            _balance = (RectTransform)BalanceLabel.Create(bar, new Vector2(1, 0.5f), new Vector2(-200, 0), null).transform;
+            // top: results plank, Lady and Pirate banners, their cards and the five board cards
+            var plank = Art(root, "pr_plank", new Vector2(0.5f, 0.5f), new Vector2(0, 500), new Vector2(640, 76), new Color(0.35f, 0.2f, 0.08f));
+            _road = Ui.Box("Road", plank, new Vector2(0.5f, 0.5f), new Vector2(0, -2), new Vector2(580, 46));
+            Ui.Tap(plank, OpenBoard);
+            Banner(root, "pr_lady", -570, Theme.LadyColor, Theme.LadyName);
+            Banner(root, "pr_pirate", 570, Theme.PirateColor, Theme.PirateSide);
+            Side(root, -330, _lady, out _ladyCat);
+            Side(root, 330, _pirate, out _pirateCat);
+            for (int i = 0; i < 5; i++) _board[i] = CardView.Create(root, new Vector2(0.5f, 0.5f), new Vector2(-200 + i * 100, 395), 80);
+            var ph = Ui.Box("Phase", root, new Vector2(0.5f, 0.5f), new Vector2(0, 410), new Vector2(620, 70));
+            _phase = Ui.Label(ph, "", 44, Color.white, TextAnchor.MiddleCenter, true);
+            _timerBox = Art(root, "pr_timer", new Vector2(0.5f, 0.5f), new Vector2(0, 330), new Vector2(84, 84), Ui.Gold);
+            _timer = Ui.Label(Ui.Box("T", _timerBox, new Vector2(0.5f, 0.5f), new Vector2(0, -4), new Vector2(70, 60)), "", 34, Brown, TextAnchor.MiddleCenter, true);
+            _timer.GetComponent<Shadow>().enabled = false;
 
-            // road of last winners
-            _road = Ui.Box("Road", root, new Vector2(0.5f, 1), new Vector2(-200, -150), new Vector2(1200, 46));
-            Ui.Button(root, "لوح النتايج", new Vector2(0, 1), new Vector2(110, -150), new Vector2(200, 56), OpenBoard, Ui.Style.Dark, 26);
-            var cnt = Ui.Box("Counts", root, new Vector2(1, 1), new Vector2(-260, -150), new Vector2(480, 46));
-            _counts = Ui.Label(cnt, "", 28, Ui.TextDim);
-
-            // cards
-            BuildSide(root, Theme.LadyName, -650, Theme.LadyColor, _lady, out _ladyCat);
-            BuildSide(root, Theme.PirateSide, 650, Theme.PirateColor, _pirate, out _pirateCat);
-            for (int i = 0; i < 5; i++) _board[i] = CardView.Create(root, new Vector2(0.5f, 0.5f), new Vector2(-260 + i * 130, 255), 108);
-
-            // bet cells
+            // upper board: who wins
+            Art(root, "pr_board_top", new Vector2(0.5f, 0.5f), new Vector2(0, 190), new Vector2(1340, 230), new Color(0.85f, 0.72f, 0.5f));
             var c = Pirate.Cells;
-            AddCell(root, c[0], new Vector2(-560, 25), new Vector2(620, 150), new Color(0.62f, 0.12f, 0.30f));
-            AddCell(root, c[1], new Vector2(0, 25), new Vector2(420, 150), new Color(0.10f, 0.45f, 0.25f));
-            AddCell(root, c[2], new Vector2(560, 25), new Vector2(620, 150), new Color(0.12f, 0.25f, 0.62f));
-            for (int i = 0; i < 5; i++) AddCell(root, c[3 + i], new Vector2(-724 + i * 362, -140), new Vector2(350, 140), new Color(0.26f, 0.12f, 0.46f));
-            for (int i = 0; i < 5; i++) AddCell(root, c[8 + i], new Vector2(-724 + i * 362, -295), new Vector2(350, 140), new Color(0.32f, 0.16f, 0.40f));
+            AddCell(root, c[0], new Vector2(-430, 190), new Vector2(410, 150), 50);
+            AddCell(root, c[1], new Vector2(0, 190), new Vector2(410, 150), 50);
+            AddCell(root, c[2], new Vector2(430, 190), new Vector2(410, 150), 50);
 
-            // chips and repeat
+            // lower board: hand cards (left) and winning hand (right), title in the first top spot
+            Art(root, "pr_board_bottom", new Vector2(0.5f, 0.5f), new Vector2(0, -140), new Vector2(1340, 390), new Color(0.85f, 0.72f, 0.5f));
+            var line = Ui.Image(Ui.Box("Divider", root, new Vector2(0.5f, 0.5f), new Vector2(0, -140), new Vector2(3, 330)), BrownFaint);
+            BlockTitle(root, "أوراق اليد\nفي أي فريق", new Vector2(-546, -60));
+            BlockTitle(root, "شكل الورق\nللفوز", new Vector2(102, -60));
+            Vector2 cs = new Vector2(204, 150);
+            AddCell(root, c[3], new Vector2(-324, -60), cs, 30);
+            AddCell(root, c[4], new Vector2(-102, -60), cs, 30);
+            AddCell(root, c[5], new Vector2(-546, -225), cs, 30);
+            AddCell(root, c[6], new Vector2(-324, -225), cs, 30);
+            AddCell(root, c[7], new Vector2(-102, -225), cs, 30);
+            AddCell(root, c[8], new Vector2(324, -60), cs, 30);
+            AddCell(root, c[9], new Vector2(546, -60), cs, 30);
+            AddCell(root, c[10], new Vector2(102, -225), cs, 30);
+            AddCell(root, c[11], new Vector2(324, -225), cs, 30);
+            AddCell(root, c[12], new Vector2(546, -225), cs, 30);
+
+            // players around the table: 4 on each side
+            float[] ys = { 290, 95, -100, -295 };
+            foreach (var y in ys) _seats.Add(Seat(root, new Vector2(0, 0.5f), new Vector2(100, y)));
+            foreach (var y in ys) _seats.Add(Seat(root, new Vector2(1, 0.5f), new Vector2(-100, y)));
+
+            // corner buttons
+            RoundButton(root, "pr_ic_menu", new Vector2(0, 1), new Vector2(80, -75), 110, "\u25BC", () => App.Go(App.Lobby));
+            RoundButton(root, "pr_ic_help", new Vector2(1, 1), new Vector2(-80, -75), 110, "?", ShowHelp);
+            var on = Ui.Box("Online", root, new Vector2(1, 1), new Vector2(-80, -150), new Vector2(200, 36));
+            _online = Ui.Label(on, "", 24, Color.white);
+
+            // bottom bar: chat, friends, balance, chips, repeat, results
+            var bar = Art(root, "pr_bar", new Vector2(0.5f, 0), new Vector2(0, 75), new Vector2(1920, 150), new Color(0.45f, 0.28f, 0.12f));
+            bar.anchorMin = new Vector2(0, 0); bar.anchorMax = new Vector2(1, 0); bar.sizeDelta = new Vector2(0, 150);
+            RoundButton(root, "pr_ic_chat", new Vector2(0, 0), new Vector2(80, 65), 100, "\u2026", () => App.Toast("الشات قريباً"));
+            RoundButton(root, "pr_ic_friends", new Vector2(0, 0), new Vector2(195, 65), 100, "\u263A", () => App.Toast("الأصدقاء قريباً"));
+            var bal = BalanceLabel.Create(root, new Vector2(0, 0), new Vector2(420, 58), null);
+            _balance = (RectTransform)bal.transform;
+            _balance.localScale = new Vector3(0.8f, 0.8f, 1);
             for (int i = 0; i < Pirate.Chips.Length; i++)
             {
                 double v = Pirate.Chips[i];
-                var chip = Ui.Chip(root, new Vector2(0.5f, 0), new Vector2(-280 + i * 122, 70), 104, v);
-                Ui.Tap(chip, () => { _chip = v; DrawChips(); });
+                var chip = Ui.Chip(root, new Vector2(0.5f, 0), new Vector2(ChipX(i), 70), 96, v);
+                Ui.Tap(chip, () => { _chip = v; DrawChips(); Sfx.Play(Sfx.Chip, 0.5f); });
                 _chipButtons.Add(chip);
             }
-            _repeat = Ui.Button(root, "نفس الرهان", new Vector2(0.5f, 0), new Vector2(-640, 70), new Vector2(280, 96), Repeat, Ui.Style.Purple, 34);
+            var rep = Art(root, "pr_repeat", new Vector2(1, 0), new Vector2(-330, 68), new Vector2(320, 96), new Color(0.8f, 0.76f, 0.66f));
+            Ui.Label(rep, "الرهان المتكرر", 38, new Color(0.35f, 0.25f, 0.12f), TextAnchor.MiddleCenter, true).GetComponent<Shadow>().enabled = false;
+            _repeat = Ui.Tap(rep, Repeat);
+            RoundButton(root, "pr_ic_stats", new Vector2(1, 0), new Vector2(-90, 65), 100, "\u2261", OpenBoard);
 
-            _bannerBox = Ui.Box("Banner", root, new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1000, 90));
+            // round result banner and big winners
+            _bannerBox = Ui.Box("Banner", root, new Vector2(0.5f, 0.5f), new Vector2(0, 190), new Vector2(1000, 90));
             var bb = _bannerBox.gameObject.AddComponent<Image>();
-            bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0.20f, 0.08f, 0.30f, 0.94f);
-            _banner = Ui.Label(_bannerBox, "", 40, Ui.Gold, TextAnchor.MiddleCenter, true);
+            bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0.22f, 0.12f, 0.04f, 0.92f);
+            _banner = Ui.Label(_bannerBox, "", 42, Ui.Gold, TextAnchor.MiddleCenter, true);
             _bannerBox.gameObject.SetActive(false);
 
-            _bigBox = Ui.Box("BigWins", root, new Vector2(0.5f, 0.5f), new Vector2(0, 205), new Vector2(1000, 56));
+            _bigBox = Ui.Box("BigWins", root, new Vector2(0.5f, 0.5f), new Vector2(0, 285), new Vector2(1000, 50));
             var bgb = _bigBox.gameObject.AddComponent<Image>();
-            bgb.sprite = Ui.Rounded; bgb.type = Image.Type.Sliced; bgb.color = new Color(0.55f, 0.35f, 0.05f, 0.92f);
-            _bigText = Ui.Label(_bigBox, "", 30, Color.white, TextAnchor.MiddleCenter, true);
+            bgb.sprite = Ui.Rounded; bgb.type = Image.Type.Sliced; bgb.color = new Color(0, 0, 0, 0.6f);
+            _bigText = Ui.Label(_bigBox, "", 28, Ui.Gold, TextAnchor.MiddleCenter, true);
             _bigBox.gameObject.SetActive(false);
 
             _fxLayer = Ui.Fill("FxLayer", root);
@@ -107,41 +153,115 @@ namespace SaqrRoyal.Game
             DrawChips();
         }
 
-        private static void BuildSide(RectTransform root, string name, float x, Color color, CardView[] cards, out Text cat)
+        private static float ChipX(int i) => (i - (Pirate.Chips.Length - 1) / 2f) * ChipStep;
+
+        /// <summary>A picture from Theme (or a plain coloured box when it is missing).</summary>
+        private static RectTransform Art(RectTransform root, string art, Vector2 anchor, Vector2 pos, Vector2 size, Color fallback)
         {
-            var head = Ui.Box(name, root, new Vector2(0.5f, 0.5f), new Vector2(x, 370), new Vector2(300, 56));
-            var hb = head.gameObject.AddComponent<Image>();
-            hb.sprite = Ui.Rounded; hb.type = Image.Type.Sliced; hb.color = color;
-            Ui.Label(head, name, 36, Color.white, TextAnchor.MiddleCenter, true);
-            cards[0] = CardView.Create(root, new Vector2(0.5f, 0.5f), new Vector2(x - 58, 250), 108);
-            cards[1] = CardView.Create(root, new Vector2(0.5f, 0.5f), new Vector2(x + 58, 250), 108);
-            cards[0].transform.localRotation = Quaternion.Euler(0, 0, 6);
-            cards[1].transform.localRotation = Quaternion.Euler(0, 0, -6);
-            var c = Ui.Box("Cat", root, new Vector2(0.5f, 0.5f), new Vector2(x, 140), new Vector2(360, 48));
-            cat = Ui.Label(c, "", 32, Ui.Gold, TextAnchor.MiddleCenter, true);
+            var rt = Ui.Box(art, root, anchor, pos, size);
+            var img = rt.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(img, art)) { img.sprite = Ui.Rounded; img.type = Image.Type.Sliced; img.color = fallback; }
+            img.raycastTarget = false;
+            return rt;
         }
 
-        private void AddCell(RectTransform root, PirateCell cell, Vector2 pos, Vector2 size, Color color)
+        private static void RoundButton(RectTransform root, string art, Vector2 anchor, Vector2 pos, float size, string mark, System.Action onClick)
+        {
+            var rt = Ui.Box(art, root, anchor, pos, new Vector2(size, size));
+            var img = rt.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(img, art)) { img.sprite = Ui.Circle; img.color = Ui.GoldDark; Ui.Label(rt, mark, (int)(size * 0.45f), Ui.Gold, TextAnchor.MiddleCenter, true); }
+            Ui.Tap(rt, onClick);
+        }
+
+        private static void Banner(RectTransform root, string art, float x, Color color, string name)
+        {
+            var rt = Art(root, art, new Vector2(0.5f, 0.5f), new Vector2(x, 415), new Vector2(290, 250), color);
+            var n = Ui.Box("Name", rt, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(260, 50));
+            Ui.Label(n, name, 34, Color.white, TextAnchor.MiddleCenter, true);
+        }
+
+        private static void Side(RectTransform root, float x, CardView[] cards, out Text cat)
+        {
+            cards[0] = CardView.Create(root, new Vector2(0.5f, 0.5f), new Vector2(x - 30, 395), 86);
+            cards[1] = CardView.Create(root, new Vector2(0.5f, 0.5f), new Vector2(x + 30, 395), 86);
+            cards[0].transform.localRotation = Quaternion.Euler(0, 0, 6);
+            cards[1].transform.localRotation = Quaternion.Euler(0, 0, -6);
+            var c = Ui.Box("Cat", root, new Vector2(0.5f, 0.5f), new Vector2(x, 318), new Vector2(300, 44));
+            var bg = c.gameObject.AddComponent<Image>();
+            bg.sprite = Ui.Rounded; bg.type = Image.Type.Sliced; bg.color = new Color(0, 0, 0, 0.55f);
+            cat = Ui.Label(c, "", 28, Ui.Gold, TextAnchor.MiddleCenter, true);
+            c.gameObject.SetActive(false);
+        }
+
+        private static void BlockTitle(RectTransform root, string text, Vector2 pos)
+        {
+            var t = Ui.Box("BlockTitle", root, new Vector2(0.5f, 0.5f), pos, new Vector2(204, 140));
+            var l = Ui.Label(t, text, 36, Brown, TextAnchor.MiddleCenter, true);
+            l.GetComponent<Shadow>().enabled = false;
+        }
+
+        private SeatView Seat(RectTransform root, Vector2 anchor, Vector2 pos)
+        {
+            var v = new SeatView();
+            v.Root = Art(root, "pr_seat", anchor, pos, new Vector2(150, 185), new Color(0, 0, 0, 0.4f));
+            var mask = Ui.Box("Pic", v.Root, new Vector2(0.5f, 1), new Vector2(0, -68), new Vector2(118, 118));
+            var mimg = mask.gameObject.AddComponent<Image>();
+            mimg.sprite = Ui.Circle; mimg.color = new Color(0.85f, 0.85f, 0.85f);
+            mask.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            v.Pic = Ui.Image(mask, Color.white, null, false, "Photo");
+            v.Pic.gameObject.SetActive(false);
+            v.Letter = Ui.Label(mask, "", 54, new Color(0.45f, 0.45f, 0.5f), TextAnchor.MiddleCenter, true);
+            var ch = Ui.Box("Chips", v.Root, new Vector2(0.5f, 0), new Vector2(8, 26), new Vector2(140, 40));
+            Ui.Coin(v.Root, new Vector2(0, 0), new Vector2(20, 26), 26);
+            v.Chips = Ui.Label(ch, "", 26, Color.white, TextAnchor.MiddleCenter, true);
+            SetSeat(v, null);
+            return v;
+        }
+
+        private static void SetSeat(SeatView v, Dictionary<string, object> p)
+        {
+            string name = p == null ? "" : MiniJson.Str(p, "name") ?? "";
+            Ui.Set(v.Letter, p == null ? "+" : name.Length > 0 ? name.Substring(0, 1) : "?");
+            Ui.Set(v.Chips, p == null ? "" : Coins.Short(MiniJson.Num(p, "chips")));
+            string av = p == null ? null : MiniJson.Str(p, "avatar");
+            if (av != v.Avatar)
+            {
+                v.Avatar = av;
+                v.Pic.gameObject.SetActive(false);
+                WebPics.Load(v.Pic, av);
+            }
+        }
+
+        private void AddCell(RectTransform root, PirateCell cell, Vector2 pos, Vector2 size, int labelSize)
         {
             var rt = Ui.Box("Cell " + cell.Id, root, new Vector2(0.5f, 0.5f), pos, size);
             var v = new CellView { Cell = cell };
             v.Glow = Ui.Image(rt, new Color(1f, 0.85f, 0.2f, 0f), Ui.Rounded, false, "Glow");
             Ui.Stretch((RectTransform)v.Glow.transform, -8);
-            var frame = Ui.Image(rt, new Color(1f, 0.85f, 0.45f, 0.65f), Ui.Rounded, false, "Frame");
-            v.Bg = Ui.Image(rt, color, Ui.Rounded, false, "Fill");
-            Ui.Stretch((RectTransform)v.Bg.transform, 3);
-            var label = Ui.Box("Label", rt, new Vector2(0.5f, 1), new Vector2(0, -size.y * 0.27f), new Vector2(size.x - 16, size.y * 0.42f));
-            Ui.Label(label, cell.Label, cell.Group == 0 ? 42 : 30, Ui.Text, TextAnchor.MiddleCenter, true);
-            var odds = Ui.Box("Odds", rt, new Vector2(0, 0), new Vector2(70, 32), new Vector2(120, 50));
-            Ui.Label(odds, cell.Odds, 30, Ui.Gold, TextAnchor.MiddleCenter, true);
-            v.BetBox = Ui.Box("Bet", rt, new Vector2(1, 0), new Vector2(-95, 34), new Vector2(170, 52));
+            v.Bg = Ui.Image(rt, new Color(0.85f, 0.71f, 0.5f), Ui.Rounded, false, "Fill");
+            Ui.UseArt(v.Bg, "pr_cell");
+            var label = Ui.Box("Label", rt, new Vector2(0.5f, 0.5f), new Vector2(0, 8), new Vector2(size.x - 16, size.y * 0.6f));
+            var lt = Ui.Label(label, cell.Label, labelSize, cell.Group == 0 ? (cell.Id == "lady" ? new Color(0.75f, 0.15f, 0.15f, 0.55f) : cell.Id == "pirate" ? new Color(0.15f, 0.3f, 0.75f, 0.55f) : BrownFaint) : BrownFaint, TextAnchor.MiddleCenter, true);
+            lt.GetComponent<Shadow>().enabled = false;
+            var odds = Ui.Box("Odds", rt, new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(size.x, 36));
+            var ot = Ui.Label(odds, cell.Odds.Replace("x", "") + " مضاعف", 24, new Color(0.65f, 0.22f, 0.12f, 0.8f));
+            ot.GetComponent<Shadow>().enabled = false;
+            var tot = Ui.Box("Total", rt, new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(size.x, 70));
+            v.Total = Ui.Label(tot, "", cell.Group == 0 ? 56 : 46, Ui.Gold, TextAnchor.MiddleCenter, true);
+            var o = v.Total.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.35f, 0.18f, 0.02f, 0.9f); o.effectDistance = new Vector2(2, -2);
+            v.BetBox = Ui.Box("Bet", rt, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(Mathf.Min(170, size.x - 30), 40));
             var bb = v.BetBox.gameObject.AddComponent<Image>();
-            bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0, 0, 0, 0.6f);
-            v.Bet = Ui.Label(v.BetBox, "", 30, Ui.Gold, TextAnchor.MiddleCenter, true);
+            bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0.25f, 0.14f, 0.04f, 0.85f);
+            v.Bet = Ui.Label(v.BetBox, "", 28, Color.white, TextAnchor.MiddleCenter, true);
             v.BetBox.gameObject.SetActive(false);
             Ui.Tap(rt, () => AddBet(cell.Id));
             _cells.Add(v);
             _cellRects[cell.Id] = rt;
+        }
+
+        private void ShowHelp()
+        {
+            App.Toast("راهن على الليدي أو القرصان أو التعادل، أو على شكل الورق. كل جولة 30 ثانية: 20 للرهان وبعدين بينكشف الورق", 5f);
         }
 
         // ---------------------------------------------------------------- show and hide
@@ -188,14 +308,18 @@ namespace SaqrRoyal.Game
 
             if (phase == PiratePhase.Bet)
             {
-                Ui.Set(_phase, "راهن هلق  •  " + secs);
-                _phase.color = secs <= 5 ? Ui.Red : Ui.Text;
+                Ui.Set(_phase, "تفضل لاختيار المنطقة");
+                _phase.color = Color.white;
+                _timerBox.gameObject.SetActive(true);
+                Ui.Set(_timer, secs.ToString());
+                _timer.color = secs <= 5 ? Ui.Red : new Color(0.45f, 0.27f, 0.10f);
                 if (secs <= 5 && secs != _lastSecond) Sfx.Play(Sfx.Tick, 0.6f);
             }
             else
             {
                 Ui.Set(_phase, phase == PiratePhase.Show ? "كشف الورق" : "الجولة الجاي بعد " + secs);
                 _phase.color = Ui.Gold;
+                _timerBox.gameObject.SetActive(false);
             }
             _lastSecond = secs;
             _repeat.interactable = phase == PiratePhase.Bet && _bets.Count == 0 && _lastBets.Count > 0;
@@ -204,6 +328,35 @@ namespace SaqrRoyal.Game
                 Settle(_round, t);
 
             if (_res != null && _resRound == _round) Reveal();
+            if (Time.unscaledTime >= _nextLive && !_liveBusy) Live();
+        }
+
+        /// <summary>Everyone's bets on each box, the players at the table and the first board card (lw_live).</summary>
+        private async void Live()
+        {
+            _liveBusy = true;
+            _nextLive = Time.unscaledTime + 2f;
+            long rid = _round;
+            try
+            {
+                var d = MiniJson.Obj(await Api.Rpc("lw_live", new Dictionary<string, object> { ["p_round"] = rid }));
+                if (d == null || rid != _round) return;
+                _totals.Clear();
+                if (MiniJson.Get(d, "totals") is Dictionary<string, object> t)
+                    foreach (var kv in t) if (kv.Value is double x) _totals[kv.Key] = x;
+                var seats = MiniJson.Arr(MiniJson.Get(d, "seats"));
+                for (int i = 0; i < _seats.Count; i++)
+                    SetSeat(_seats[i], seats != null && i < seats.Count ? MiniJson.Obj(seats[i]) : null);
+                Ui.Set(_online, "متصل " + (int)MiniJson.Num(d, "online"));
+                if (_revealStep < 0 && MiniJson.Get(d, "card") is double cid)
+                {
+                    _board[0].SetVisible(true);
+                    _board[0].ShowCard(Card.FromId((int)cid));
+                }
+                DrawCells();
+            }
+            catch (System.Exception) { }
+            finally { _liveBusy = false; }
         }
 
         /// <summary>A new round started: keep the last bets for "same bet" and turn the cards over.</summary>
@@ -215,8 +368,12 @@ namespace SaqrRoyal.Game
             _res = null; _resRound = -1; _revealStep = -1; _settleTries = 0; _nextSettle = 0;
             foreach (var c in _lady) c.ShowBack();
             foreach (var c in _pirate) c.ShowBack();
-            foreach (var c in _board) { c.ShowBack(); c.SetVisible(false); }
+            foreach (var c in _board) { c.ShowBack(); c.SetVisible(true); }
+            _totals.Clear();
+            _nextLive = 0;
             Ui.Set(_ladyCat, ""); Ui.Set(_pirateCat, "");
+            _ladyCat.transform.parent.gameObject.SetActive(false);
+            _pirateCat.transform.parent.gameObject.SetActive(false);
             _bannerBox.gameObject.SetActive(false);
             _bigBox.gameObject.SetActive(false);
             foreach (var v in _cells) v.Glow.color = new Color(1f, 0.85f, 0.2f, 0f);
@@ -264,6 +421,8 @@ namespace SaqrRoyal.Game
         {
             Ui.Set(_ladyCat, Pirate.CategoryText(r.LadyCat));
             Ui.Set(_pirateCat, Pirate.CategoryText(r.PirateCat));
+            _ladyCat.transform.parent.gameObject.SetActive(true);
+            _pirateCat.transform.parent.gameObject.SetActive(true);
             foreach (var v in _cells)
             {
                 bool hit = r.Hits.Contains(v.Cell.Id) || v.Cell.Id == r.Win;
@@ -378,6 +537,9 @@ namespace SaqrRoyal.Game
                 bool has = _bets.TryGetValue(v.Cell.Id, out var amount) && amount > 0;
                 v.BetBox.gameObject.SetActive(has);
                 if (has) v.Bet.text = Coins.Short(amount);
+                double all = _totals.TryGetValue(v.Cell.Id, out var t) ? t : 0;
+                if (all < amount) all = amount;
+                v.Total.text = all > 0 ? Coins.Short(all) : "";
             }
         }
 
@@ -386,8 +548,8 @@ namespace SaqrRoyal.Game
             for (int i = 0; i < _chipButtons.Count; i++)
             {
                 bool on = Pirate.Chips[i] == _chip;
-                _chipButtons[i].localScale = on ? new Vector3(1.2f, 1.2f, 1) : Vector3.one;
-                _chipButtons[i].anchoredPosition = new Vector2(-280 + i * 122, on ? 82 : 70);
+                _chipButtons[i].localScale = on ? new Vector3(1.18f, 1.18f, 1) : Vector3.one;
+                _chipButtons[i].anchoredPosition = new Vector2(ChipX(i), on ? 80 : 70);
             }
         }
 
@@ -445,19 +607,18 @@ namespace SaqrRoyal.Game
         {
             Ui.Clear(_road);
             if (_stats == null) return;
-            int n = Mathf.Min(_stats.Road.Count, 26);
+            int n = Mathf.Min(_stats.Road.Count, 11);
             int start = _stats.Road.Count - n;
             for (int i = 0; i < n; i++)
             {
                 string w = _stats.Road[start + i];
-                var dot = Ui.Box("R", _road, new Vector2(1, 0.5f), new Vector2(-24 - (n - 1 - i) * 50, 0), new Vector2(44, 44));
+                var dot = Ui.Box("R", _road, new Vector2(1, 0.5f), new Vector2(-24 - (n - 1 - i) * 50, 0), new Vector2(38, 38));
                 var img = dot.gameObject.AddComponent<Image>();
                 img.sprite = Ui.Circle;
-                img.color = w == "lady" ? Theme.LadyColor : w == "pirate" ? Theme.PirateColor : Theme.TieColor;
-                Ui.Label(dot, w == "lady" ? "L" : w == "pirate" ? "P" : "T", 24, Color.white, TextAnchor.MiddleCenter, true);
+                img.color = w == "lady" ? new Color(0.92f, 0.38f, 0.22f) : w == "pirate" ? new Color(0.22f, 0.72f, 0.82f) : new Color(0.62f, 0.62f, 0.62f);
+                var ring = Ui.Image(dot, new Color(1, 1, 1, 0.7f), Ui.Ring);
             }
             if (_boardModal != null && _boardModal.gameObject.activeSelf) DrawBoard();
-            Ui.Set(_counts, Theme.LadyName + " " + _stats.Lady + "  •  القرصان " + _stats.PirateWins + "  •  تعادل " + _stats.Tie);
         }
     }
 }
