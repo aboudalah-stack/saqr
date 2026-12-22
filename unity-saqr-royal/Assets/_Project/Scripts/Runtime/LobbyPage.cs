@@ -31,8 +31,8 @@ namespace SaqrRoyal.Game
             Ui.Button(bar, "الإعدادات", new Vector2(1, 0.5f), new Vector2(-130, 0), new Vector2(220, 80), OpenSettings, Ui.Style.Gold, 32);
 
             // game tiles
-            Tile(root, new Vector2(-400, 40), Theme.PokerName, Theme.PokerSub, Theme.PokerTile, "\u2660\u2665", "tile_poker", () => App.OpenSaqrTable("poker"));
-            Tile(root, new Vector2(400, 40), Theme.PirateName, Theme.PirateSub, Theme.PirateTile, "\u2666\u2663", "tile_pirate", () => App.OpenSaqrTable("pirate"));
+            Tile(root, new Vector2(-400, 40), Theme.PokerName, Theme.PokerSub, Theme.PokerTile, "\u2660\u2665", "tile_poker", () => App.Go(App.Rooms));
+            Tile(root, new Vector2(400, 40), Theme.PirateName, Theme.PirateSub, Theme.PirateTile, "\u2666\u2663", "tile_pirate", () => App.Go(App.PirateTable));
 
             // bottom bar
             var bottom = Ui.Box("BottomBar", root, new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1920, 160));
