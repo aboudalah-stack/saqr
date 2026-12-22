@@ -59,11 +59,11 @@ namespace SaqrRoyal.Core
             if (double.IsNaN(n) || double.IsInfinity(n)) return "0";
             bool neg = n < 0;
             n = Math.Floor(Math.Abs(n));
-            if (n < 1000) return (neg ? "-" : "") + n.ToString("0");
+            // like JoPoker: plain up to 9999, then K / M / B... with up to two decimals (14.05M, 653.45K)
+            if (n < 10000) return (neg ? "-" : "") + n.ToString("0");
             int k = Math.Min(Units.Length, (int)Math.Floor(Math.Log10(n) / 3));
             double v = n / Math.Pow(10, k * 3);
-            double mul = v < 10 ? 100 : v < 100 ? 10 : 1;
-            v = Math.Floor(v * mul) / mul;
+            v = Math.Floor(v * 100) / 100;
             return (neg ? "-" : "") + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + Units[k - 1];
         }
     }

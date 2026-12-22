@@ -123,6 +123,7 @@ namespace SaqrRoyal.Game
             var bal = BalanceLabel.Create(root, new Vector2(0, 0), new Vector2(420, 58), null);
             _balance = (RectTransform)bal.transform;
             _balance.localScale = new Vector3(0.8f, 0.8f, 1);
+            GoldText.Apply(bal.Text, false);
             for (int i = 0; i < Pirate.Chips.Length; i++)
             {
                 double v = Pirate.Chips[i];
@@ -213,7 +214,8 @@ namespace SaqrRoyal.Game
             v.Letter = Ui.Label(mask, "", 54, new Color(0.45f, 0.45f, 0.5f), TextAnchor.MiddleCenter, true);
             var ch = Ui.Box("Chips", v.Root, new Vector2(0.5f, 0), new Vector2(8, 26), new Vector2(140, 40));
             Ui.Coin(v.Root, new Vector2(0, 0), new Vector2(20, 26), 26);
-            v.Chips = Ui.Label(ch, "", 26, Color.white, TextAnchor.MiddleCenter, true);
+            v.Chips = Ui.Label(ch, "", 28, Color.white, TextAnchor.MiddleCenter, true);
+            v.Chips.fontStyle = FontStyle.Normal;
             SetSeat(v, null);
             return v;
         }
@@ -247,8 +249,7 @@ namespace SaqrRoyal.Game
             var ot = Ui.Label(odds, cell.Odds.Replace("x", "") + " مضاعف", 24, new Color(0.65f, 0.22f, 0.12f, 0.8f));
             ot.GetComponent<Shadow>().enabled = false;
             var tot = Ui.Box("Total", rt, new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(size.x, 70));
-            v.Total = Ui.Label(tot, "", cell.Group == 0 ? 56 : 46, Ui.Gold, TextAnchor.MiddleCenter, true);
-            var o = v.Total.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.35f, 0.18f, 0.02f, 0.9f); o.effectDistance = new Vector2(2, -2);
+            v.Total = GoldText.Apply(Ui.Label(tot, "", cell.Group == 0 ? 60 : 50, Ui.Gold, TextAnchor.MiddleCenter, true));
             v.BetBox = Ui.Box("Bet", rt, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(Mathf.Min(170, size.x - 30), 40));
             var bb = v.BetBox.gameObject.AddComponent<Image>();
             bb.sprite = Ui.Rounded; bb.type = Image.Type.Sliced; bb.color = new Color(0.25f, 0.14f, 0.04f, 0.85f);
