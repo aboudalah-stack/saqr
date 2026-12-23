@@ -564,13 +564,18 @@ namespace SaqrRoyal.Game
 
         private void BuildEmotes(RectTransform root)
         {
-            _emotePanel = Ui.Frame(root, "Emotes", new Vector2(0, 0), new Vector2(470, 330), new Vector2(880, 420));
-            var e = Theme.Emotes;
-            for (int i = 0; i < e.Length; i++)
+            // 12 stickers (stk_01..stk_12), sent as e0..e11
+            _emotePanel = Ui.Frame(root, "Emotes", new Vector2(0, 0), new Vector2(520, 330), new Vector2(980, 380));
+            for (int i = 0; i < StickerCount; i++)
             {
                 int idx = i;
-                int col = i % 4, row = i / 4;
-                Ui.Button(_emotePanel, e[i], new Vector2(0, 1), new Vector2(115 + col * 216, -50 - row * 78), new Vector2(206, 70), () => SendEmote(idx), Ui.Style.Dark, 28);
+                int col = i % 6, row = i / 6;
+                var cell = Ui.Box("Sticker" + i, _emotePanel, new Vector2(0, 1), new Vector2(95 + col * 158, -100 - row * 172), new Vector2(150, 150));
+                var img = cell.gameObject.AddComponent<Image>();
+                var sp = Sticker(i);
+                if (sp != null) { img.sprite = sp; img.preserveAspect = true; }
+                else { img.sprite = Ui.Rounded; img.color = new Color(0.2f, 0.2f, 0.3f); Ui.Label(cell, Theme.Emotes[i], 26, Color.white); }
+                Ui.Tap(cell, () => SendEmote(idx));
             }
             _emotePanel.gameObject.SetActive(false);
         }
@@ -623,12 +628,25 @@ namespace SaqrRoyal.Game
             finally { _fxBusy = false; }
         }
 
+        private const int StickerCount = 12;
+        private static Sprite Sticker(int i) => Theme.Art("stk_" + (i + 1).ToString("00"));
+
         private void ShowEmote(int seat, int index)
         {
             var e = Theme.Emotes;
             if (index < 0 || index >= e.Length) return;
             var v = ViewOf(_st, seat);
             if (v == null) return;
+            var sp = index < StickerCount ? Sticker(index) : null;
+            if (sp != null)
+            {
+                var b = Ui.Box("Sticker", _fxLayer, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(190, 190));
+                b.position = v.AvatarPos + new Vector3(70, 120, 0) * _fxLayer.lossyScale.y;
+                var bi = b.gameObject.AddComponent<Image>(); bi.sprite = sp; bi.preserveAspect = true; bi.raycastTarget = false;
+                PopShow.Show(b.gameObject, 2.2f);
+                Object.Destroy(b.gameObject, 3.2f);
+                return;
+            }
             Fx.Bubble(_fxLayer, v.AvatarPos + new Vector3(0, 110, 0) * _fxLayer.lossyScale.y, e[index], new Color(0.45f, 0.15f, 0.65f, 0.95f));
         }
 
