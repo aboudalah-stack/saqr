@@ -52,11 +52,12 @@ namespace SaqrRoyal.Game
 
             var plate = Ui.Box("Plate", v._person, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(230, 84));
             var pb = plate.gameObject.AddComponent<Image>();
-            pb.sprite = Ui.Rounded; pb.type = Image.Type.Sliced; pb.color = new Color(0, 0, 0, 0.72f);
+            pb.sprite = Ui.Rounded; pb.type = Image.Type.Sliced; pb.color = new Color(0.12f, 0.13f, 0.17f, 0.9f);
+            var pbo = plate.gameObject.AddComponent<Outline>(); pbo.effectColor = new Color(0.6f, 0.62f, 0.7f, 0.5f); pbo.effectDistance = new Vector2(2, -2);
             var nm = Ui.Box("Name", plate, new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(220, 40));
             v._name = Ui.Label(nm, "", 26, Ui.Text);
             var st = Ui.Box("Stack", plate, new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(220, 40));
-            v._stack = Ui.Label(st, "", 28, Ui.Gold, TextAnchor.MiddleCenter, true);
+            v._stack = Ui.Label(st, "", 28, new Color(1f, 0.86f, 0.4f), TextAnchor.MiddleCenter, true);
 
             var act = Ui.Box("Action", v._person, new Vector2(0.5f, 1), new Vector2(0, 10), new Vector2(200, 46));
             var ab = act.gameObject.AddComponent<Image>();
@@ -88,7 +89,7 @@ namespace SaqrRoyal.Game
 
             Ui.Set(_name, p.Name);
             _initial.text = ArabicText.Fix(string.IsNullOrEmpty(p.Name) ? "?" : p.Name.Substring(0, 1));
-            _stack.text = p.SitOut ? ArabicText.Fix("واقف") : Coins.Short(p.Stack);
+            _stack.text = p.SitOut ? ArabicText.Fix("واقف") : p.Stack.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
             string a = p.AllIn ? "allin" : p.Action;
             Ui.Set(_action, PokerState.ActionText(a));
             _action.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(_action.text) && (st.Live || st.State == "showdown"));

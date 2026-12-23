@@ -53,6 +53,14 @@ namespace SaqrRoyal.Game
 
         public override void Build(RectTransform root)
         {
+            // room, dealer behind the table rail, then the table
+            var roomImg = Ui.Image(root, new Color(0.17f, 0.08f, 0.22f), null, false, "Room");
+            Ui.UseArt(roomImg, "poker_room");
+            var dealer = Ui.Box("Dealer", root, new Vector2(0.5f, 0.5f), new Vector2(0, 400), new Vector2(250, 267));
+            var di = dealer.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(di, "poker_dealer")) dealer.gameObject.SetActive(false);
+            di.raycastTarget = false;
+
             // felt
             _table = Ui.Box("Table", root, new Vector2(0.5f, 0.5f), new Vector2(0, 10), new Vector2(1560, 760));
             var rim = _table.gameObject.AddComponent<Image>();
@@ -63,17 +71,18 @@ namespace SaqrRoyal.Game
             Ui.Stretch((RectTransform)felt.transform, 30);
             if (Ui.UseArt(rim, "poker_table")) { gold.gameObject.SetActive(false); felt.gameObject.SetActive(false); }
             var logo = Ui.Box("Logo", _table, new Vector2(0.5f, 0.5f), new Vector2(0, -150), new Vector2(700, 80));
-            Ui.Label(logo, Theme.AppName, 54, new Color(1, 1, 1, 0.10f), TextAnchor.MiddleCenter, true).GetComponent<Shadow>().enabled = false;
+            Ui.Label(logo, Theme.AppName, 54, new Color(1, 1, 1, 0.06f), TextAnchor.MiddleCenter, true).GetComponent<Shadow>().enabled = false;
 
             for (int i = 0; i < 5; i++) _board[i] = CardView.Create(_table, new Vector2(0.5f, 0.5f), new Vector2(-250 + i * 125, 30), 110);
-            var pot = Ui.Box("Pot", _table, new Vector2(0.5f, 0.5f), new Vector2(0, 160), new Vector2(460, 60));
+            var pot = Ui.Box("Pot", _table, new Vector2(0.5f, 0.5f), new Vector2(0, -110), new Vector2(500, 70));
             var pbg = pot.gameObject.AddComponent<Image>();
-            pbg.sprite = Ui.Rounded; pbg.type = Image.Type.Sliced; pbg.color = new Color(0, 0, 0, 0.45f);
-            _pot = Ui.Label(pot, "", 34, Ui.Gold, TextAnchor.MiddleCenter, true);
+            pbg.sprite = Ui.Rounded; pbg.type = Image.Type.Sliced; pbg.color = new Color(0.03f, 0.25f, 0.13f, 0.85f);
+            var pol = pot.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(0.95f, 0.78f, 0.35f, 0.7f); pol.effectDistance = new Vector2(2, -2);
+            _pot = Ui.Label(pot, "", 40, Ui.Gold, TextAnchor.MiddleCenter, true);
             _potBox = pot;
-            var jp = Ui.Box("Jackpot", _table, new Vector2(0.5f, 0.5f), new Vector2(0, 245), new Vector2(520, 50));
+            var jp = Ui.Box("Jackpot", _table, new Vector2(0.5f, 0.5f), new Vector2(0, 140), new Vector2(520, 50));
             _jackpot = Ui.Label(jp, "", 30, new Color(1f, 0.9f, 0.5f), TextAnchor.MiddleCenter, true);
-            var status = Ui.Box("Status", _table, new Vector2(0.5f, 0.5f), new Vector2(0, -100), new Vector2(900, 50));
+            var status = Ui.Box("Status", _table, new Vector2(0.5f, 0.5f), new Vector2(0, -175), new Vector2(900, 50));
             _status = Ui.Label(status, "", 30, Ui.TextDim);
 
             _seatLayer = Ui.Fill("Seats", root);
@@ -83,17 +92,26 @@ namespace SaqrRoyal.Game
             _my2 = CardView.Create(root, new Vector2(0.5f, 0), new Vector2(-200, 150), 120);
             _my1.transform.localRotation = Quaternion.Euler(0, 0, 6);
             _my2.transform.localRotation = Quaternion.Euler(0, 0, -6);
-            var hn = Ui.Box("HandName", root, new Vector2(0.5f, 0), new Vector2(-265, 30), new Vector2(300, 46));
+            var hn = Ui.Box("HandName", root, new Vector2(0.5f, 0), new Vector2(-265, 40), new Vector2(260, 54));
             var hnb = hn.gameObject.AddComponent<Image>();
             hnb.sprite = Ui.Rounded; hnb.type = Image.Type.Sliced; hnb.color = new Color(0, 0, 0, 0.7f);
             _handName = Ui.Label(hn, "", 30, Ui.Gold, TextAnchor.MiddleCenter, true);
 
             // top bar
-            Ui.Button(root, "خروج", new Vector2(0, 1), new Vector2(110, -55), new Vector2(180, 80), Leave, Ui.Style.Red, 34);
-            var title = Ui.Box("Title", root, new Vector2(0, 1), new Vector2(480, -55), new Vector2(520, 70));
-            _title = Ui.Label(title, "", 34, Ui.Text, TextAnchor.MiddleLeft, true);
-            BalanceLabel.Create(root, new Vector2(1, 1), new Vector2(-200, -55), null);
-            _sitBack = Ui.Button(root, "ارجع عالطاولة", new Vector2(0.5f, 1), new Vector2(0, -55), new Vector2(320, 80), SitBack, Ui.Style.Green, 32);
+            IconButton(root, "tx_ic_back", new Vector2(0, 1), new Vector2(70, -60), 96, "<", Leave);
+            var tb = Ui.Box("TitleBar", root, new Vector2(0, 1), new Vector2(420, -60), new Vector2(560, 84));
+            var tbi = tb.gameObject.AddComponent<Image>();
+            tbi.sprite = Ui.Rounded; tbi.type = Image.Type.Sliced; tbi.color = new Color(0.10f, 0.11f, 0.15f, 0.85f);
+            var wifi = Ui.Box("Wifi", tb, new Vector2(1, 0.5f), new Vector2(-45, 0), new Vector2(64, 64));
+            var wi = wifi.gameObject.AddComponent<Image>(); if (!Ui.UseArt(wi, "tx_ic_wifi")) wifi.gameObject.SetActive(false);
+            var title = Ui.Box("Title", tb, new Vector2(0.5f, 0.5f), new Vector2(-30, 0), new Vector2(470, 70));
+            _title = Ui.Label(title, "", 32, Ui.Text, TextAnchor.MiddleCenter, true);
+            IconButton(root, "tx_ic_chat", new Vector2(1, 1), new Vector2(-70, -60), 96, "…", ToggleEmotes);
+            IconButton(root, "tx_ic_gift", new Vector2(1, 1), new Vector2(-180, -60), 96, "G", () => App.Toast("الهدايا قريباً"));
+            IconButton(root, "tx_ic_settings", new Vector2(1, 1), new Vector2(-290, -60), 96, "S", () => { Sfx.Muted = !Sfx.Muted; App.Toast(Sfx.Muted ? "الصوت مسكّر" : "الصوت شغّال"); });
+            var bal = BalanceLabel.Create(root, new Vector2(1, 1), new Vector2(-530, -60), null);
+            ((RectTransform)bal.transform).localScale = new Vector3(0.85f, 0.85f, 1);
+            _sitBack = Ui.Button(root, "ارجع عالطاولة", new Vector2(0.5f, 0.5f), new Vector2(0, 170), new Vector2(320, 80), SitBack, Ui.Style.Green, 32);
 
             // result banner
             _bannerBox = Ui.Box("Banner", root, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1100, 90));
@@ -102,9 +120,13 @@ namespace SaqrRoyal.Game
             _banner = Ui.Label(_bannerBox, "", 38, Ui.Gold, TextAnchor.MiddleCenter, true);
             _bannerBox.gameObject.SetActive(false);
 
-            Ui.Button(root, "رسائل", new Vector2(0, 0), new Vector2(120, 60), new Vector2(200, 84), ToggleEmotes, Ui.Style.Purple, 32);
-            var snd = Ui.Button(root, Sfx.Muted ? "الصوت: لا" : "الصوت: اي", new Vector2(0, 1), new Vector2(110, -150), new Vector2(180, 64), null, Ui.Style.Dark, 26);
-            snd.onClick.AddListener(() => { Sfx.Muted = !Sfx.Muted; Ui.Set(Ui.ButtonLabel(snd), Sfx.Muted ? "الصوت: لا" : "الصوت: اي"); });
+            // bottom left: chat and gifts
+            IconButton(root, "tx_ic_chat", new Vector2(0, 0), new Vector2(70, 65), 96, "…", ToggleEmotes);
+            var gift = Ui.Box("Gifts", root, new Vector2(0, 0), new Vector2(285, 65), new Vector2(270, 100));
+            var gi = gift.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(gi, "tx_gift_btn")) { gi.sprite = Ui.Rounded; gi.type = Image.Type.Sliced; gi.color = new Color(0.15f, 0.17f, 0.22f); }
+            Ui.Label(Ui.Box("T", gift, new Vector2(0.5f, 0.5f), new Vector2(40, 0), new Vector2(160, 70)), "هدايا", 40, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Tap(gift, () => App.Toast("الهدايا قريباً"));
 
             BuildActions(root);
             BuildEmotes(root);
@@ -112,13 +134,22 @@ namespace SaqrRoyal.Game
             BuildBuyIn(root);
         }
 
+        private static void IconButton(RectTransform root, string art, Vector2 anchor, Vector2 pos, float size, string mark, System.Action onClick)
+        {
+            var rt = Ui.Box(art, root, anchor, pos, new Vector2(size, size));
+            var img = rt.gameObject.AddComponent<Image>();
+            if (!Ui.UseArt(img, art)) { img.sprite = Ui.Rounded; img.type = Image.Type.Sliced; img.color = new Color(0.15f, 0.17f, 0.22f); Ui.Label(rt, mark, (int)(size * 0.45f), Color.white, TextAnchor.MiddleCenter, true); }
+            Ui.Tap(rt, onClick);
+        }
+
         private void BuildActions(RectTransform root)
         {
-            _actions = Ui.Box("Actions", root, new Vector2(1, 0), new Vector2(-470, 70), new Vector2(920, 120));
-            _fold = Ui.Button(_actions, "طوي", new Vector2(0, 0.5f), new Vector2(105, 0), new Vector2(200, 100), () => Send("fold", 0), Ui.Style.Red, 36);
-            _check = Ui.Button(_actions, "تمرير", new Vector2(0, 0.5f), new Vector2(330, 0), new Vector2(230, 100), OnCheckCall, Ui.Style.Blue, 34);
-            _raise = Ui.Button(_actions, "زيادة", new Vector2(0, 0.5f), new Vector2(565, 0), new Vector2(220, 100), ToggleRaise, Ui.Style.Gold, 36);
-            _allin = Ui.Button(_actions, "كل شي", new Vector2(0, 0.5f), new Vector2(795, 0), new Vector2(220, 100), () => Send("allin", 0), Ui.Style.Purple, 36);
+            // bottom right, like the reference: انسحاب (gold), تحقق / مجاراة (red), رفع (green), أول إن (gold)
+            _actions = Ui.Box("Actions", root, new Vector2(1, 0), new Vector2(-490, 70), new Vector2(960, 120));
+            _fold = Ui.Button(_actions, "انسحاب", new Vector2(0, 0.5f), new Vector2(115, 0), new Vector2(220, 104), () => Send("fold", 0), Ui.Style.Gold, 38);
+            _check = Ui.Button(_actions, "تحقق / تمرير", new Vector2(0, 0.5f), new Vector2(355, 0), new Vector2(250, 104), OnCheckCall, Ui.Style.Red, 34);
+            _allin = Ui.Button(_actions, "أول إن", new Vector2(0, 0.5f), new Vector2(600, 0), new Vector2(230, 104), () => Send("allin", 0), Ui.Style.Gold, 38);
+            _raise = Ui.Button(_actions, "رفع", new Vector2(0, 0.5f), new Vector2(835, 0), new Vector2(230, 104), ToggleRaise, Ui.Style.Green, 40);
 
             _raisePanel = Ui.Frame(root, "Raise", new Vector2(1, 0), new Vector2(-400, 320), new Vector2(780, 270));
             string[] quick = { "الأقل", "نص المجموع", "المجموع", "كل شي" };
@@ -308,7 +339,11 @@ namespace SaqrRoyal.Game
             _builtSeats = n;
             for (int k = 0; k < n; k++)
             {
-                float ang = (-90f + k * 360f / n) * Mathf.Deg2Rad;
+                // keep the top of the table free for the dealer: squeeze the seats into a gap-less arc
+                float t = k * 360f / n;
+                const float half = 150f;
+                t = t <= 180f ? t * half / 180f : 360f - (360f - t) * half / 180f;
+                float ang = (-90f + t) * Mathf.Deg2Rad;
                 var pos = new Vector2(Mathf.Cos(ang) * 820f, Mathf.Sin(ang) * 390f + 10f);
                 var toward = -pos.normalized * 170f;
                 toward.y = Mathf.Clamp(toward.y, -150, 150);
@@ -329,7 +364,7 @@ namespace SaqrRoyal.Game
 
             Ui.Set(_title, s == null ? "جاري التحميل…" : s.Name + "  •  " + Coins.Short(s.Sb) + "/" + Coins.Short(s.Bb));
             _pot.transform.parent.gameObject.SetActive(s != null && s.Pot > 0);
-            if (s != null) Ui.Set(_pot, "المجموع " + Coins.Short(s.Pot));
+            if (s != null) Ui.Set(_pot, "POT: " + s.Pot.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture));
             string status = s == null ? "" : s.State == "waiting" ? StateWaiting(s) : PokerState.StateText(s.State);
             Ui.Set(_status, status);
 
@@ -390,7 +425,7 @@ namespace SaqrRoyal.Game
             if (!my) return;
             var m = s.MySeat;
             double toCall = s.ToCall;
-            Ui.Set(Ui.ButtonLabel(_check), toCall <= 0 ? "تمرير" : "متابعة " + Coins.Short(System.Math.Min(toCall, m.Stack)));
+            Ui.Set(Ui.ButtonLabel(_check), toCall <= 0 ? "تحقق / تمرير" : "مجاراة " + Coins.Short(System.Math.Min(toCall, m.Stack)));
             _raiseMin = s.CurBet + System.Math.Max(s.MinRaise, s.Bb);
             _raiseMax = m.Bet + m.Stack;
             _raise.gameObject.SetActive(_raiseMax > _raiseMin && m.Stack > toCall);
