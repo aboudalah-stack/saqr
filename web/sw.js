@@ -11,10 +11,15 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   if (e.request.headers.has('range')) return; // audio/video seeking: let the browser handle it
-  e.respondWith(caches.open(CACHE).then(async c => {
-    const hit = await c.match(e.request);
+  // A failed download is tried again; if the saved copies can't be opened at all (full or broken storage), go straight to the network.
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const net = () => fetch(e.request).catch(() => wait(500).then(() => fetch(e.request))).catch(() => wait(1500).then(() => fetch(e.request.url, { cache: 'reload' })));
+  e.respondWith((async () => {
+    let c = null, hit = null;
+    try { c = await caches.open(CACHE); hit = await c.match(e.request); } catch (x) { c = null; }
+    if (!c) return net();
     const update = () => fetch(e.request, { cache: 'no-cache' }).then(r => {
-      if (r && r.ok && r.status === 200 && r.type === 'basic') c.put(e.request, r.clone());
+      if (r && r.ok && r.status === 200 && r.type === 'basic') c.put(e.request, r.clone()).catch(() => {});
       return r;
     });
     if (hit) {
@@ -22,6 +27,6 @@ self.addEventListener('fetch', e => {
       return hit;
     }
     checked.add(u.href);
-    return update().catch(() => fetch(e.request));
-  }));
+    return update().catch(net);
+  })());
 });
