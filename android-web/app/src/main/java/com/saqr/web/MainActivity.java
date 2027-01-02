@@ -23,8 +23,11 @@ import android.webkit.WebViewClient;
 
 /** صقر: loads the hosted web game full screen, landscape, with the system bars hidden. */
 public class MainActivity extends Activity {
-  private static final String GAME_URL = "https://aboudalah-stack.github.io/saqr/web/";
-  private static final String GAME_HOST = "aboudalah-stack.github.io";
+  private static final String GAME_URL = "https://saqrpoker.com/web/";
+  // every address the game is served from: these must stay inside the app, anything else opens in the phone's browser
+  private static boolean isGameHost(String h) {
+    return "saqrpoker.com".equals(h) || "www.saqrpoker.com".equals(h) || "aboudalah-stack.github.io".equals(h);
+  }
   private static final int PICK_FILE = 41;
   private WebView web;
   private ValueCallback<Uri[]> pickCb;
@@ -51,7 +54,11 @@ public class MainActivity extends Activity {
       @Override
       public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
         Uri u = r.getUrl();
-        if (GAME_HOST.equals(u.getHost())) return false;
+        if (isGameHost(u.getHost())) {
+          // the old address redirects to plain http, which the app does not allow: switch it to https
+          if ("http".equals(u.getScheme())) { v.loadUrl(u.buildUpon().scheme("https").build().toString()); return true; }
+          return false;
+        }
         try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
         return true;
       }
